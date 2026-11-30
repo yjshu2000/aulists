@@ -1,27 +1,23 @@
-# Hex 2^ ad lockout persistence & jackplock rename — code draft
+# Code draft: ad lockout persistence + clover → jackplock rename
 
-Last updated: 2026-09-30 11:46
+Last updated: 2026-11-22 22:05
 
-Covers two things touching the same code, merged into one draft since they'd otherwise step on each other's line numbers:
+Redrafted against current code (v2.27.2). The 09-30 version was never applied; its spec carries over, its line numbers didn't.
 
-1. **Ad lockout persistence.** Persists only the ad lockout screen itself (not the 30s break countdown before it) across page reloads and direct URL visits — reloading always grants a fresh 30s break unless the ad is already up, in which case it stays up. Enforces the break timer on any entry when Falsedge data exists, ensures launching from Falsedge's "Go to Hex 2^" button always starts a fresh break, and pauses/resets the ad timer on desktop window blur.
-2. **Jackplock rename.** Renames every "golden"/`gh-` identifier left over from the removed golden-hour feature to "jackplock", since the mechanic (spin the 12-hour dial, land on 12 for +2 grass) has nothing to do with gold anymore — `code-draft-combo.md` recoloured it green and dropped the "golden hour" name at the feature level, but never touched these internal identifiers. Pure rename, no behaviour change. Touches `hex2.html`, `hex2-core.js`, and `style-hex2.css`. Two-letter shorthand for DOM ids/CSS classes is `pl-`, not `jp-` (reads too much like a country code).
+1. **Ad lockout persistence** (Blocks 1–2, 4–9). While the fake ad is up, its roll (ad length + where the dial lands) is saved in `hex2.ad.active`. A reload or direct visit brings back the same ad and the same landing, so nothing can be rerolled. The break timer is gated on Falsedge data existing, so typing the URL no longer skips it. Falsedge's "Go to Hex 2^" button clears any saved ad. Clicking off the window on desktop pauses/resets the ad, same as switching tabs already does.
+2. **Jackplock** (Block 3 + Block 10). Cyno's comment, then a rename script, run **last** so every block above can quote the file as it stands now (clover names). The script also renames the clover names those blocks introduce.
 
-Summary of changes:
+**Intentional, not a bug:** a reload starts a fresh 30s break (for now). Only an ad that's already up survives a reload.
 
-1. `index.html`: Clears `hex2.ad.active` on `#hexLink` click so launching from Falsedge always wipes any prior ad lockout and starts a fresh 30s.
-2. `hex2.html`: Renames the `gh-ring`/`gh-dial`/`gh-hand` markup to `pl-ring`/`pl-dial`/`pl-hand`.
-3. `hex2-core.js`: Adds `AD_KEY` ("hex2.ad.active"), `FALSEDGE_KEY` ("falsedge.data"), `store.remove()`. Renames `GOLDEN_*` constants to `JACKPLOCK_*`.
-4. `hex2-core.js`: `showLockout` sets `AD_KEY` to `"1"`.
-5. `hex2-core.js`: `closeFakeAd` removes `AD_KEY` when the fake ad is sat through and completed.
-6. `hex2-core.js`: `startBreakTimer` gates break timing on `FALSEDGE_KEY`, restores the ad lockout immediately if `AD_KEY` is active, and always arms a fresh 30s timer otherwise.
-7. `hex2-core.js`: Adds `window` `blur` and `focus` listeners alongside `visibilitychange` so clicking off-window on desktop also pauses/resets the ad timer.
-8. `hex2-core.js`: Renames `ghRing`/`ghDial`/`ghHand`/`ghRaf`/`goldenPending` and every `golden*`/`Golden*` function to their `jackplock` equivalents (`plRing`/`plDial`/`plHand`/`plRaf` for DOM refs, `jackplockPending`/`buildJackplockDial`/`jackplockEase`/`clearJackplock`/`sweepJackplock`/`preRollJackplock` for the rest).
-9. `style-hex2.css`: Renames `.gh-*` classes and `--gh-*` vars to `.pl-*`/`--pl-*`.
+**Settled on 11-22:**
+
+- Saved: ad length + landing hour (A1). The font still changes on reload; cosmetic only.
+- After a reload the dial doesn't spin: the hand sits on the saved number and wobbles, so it reads as already spun (B). Wobble size and length are guesses; **needs testing**.
+- The ad countdown restarts from the full saved length on reload, same as switching tabs (C1, "I think").
 
 ---
 
-### Block 1: Replace [index.html lines 32-35](../index.html#L32-L35)
+### Block 1: Replace [index.html lines 32-34](../index.html#L32-L34)
 
 ```html
   try {
@@ -40,336 +36,294 @@ With:
 
 ---
 
-### Block 2: Replace [hex2.html lines 75-79](../hex2.html#L75-L79)
+### Block 2: Replace [hex2-core.js lines 28-29](../hex2-core.js#L28-L29)
 
-```html
-  <div class="gh-ring" id="gh-ring">
-    <div class="gh-face"></div>
-    <div class="gh-dial" id="gh-dial"></div>
-    <div class="gh-hand" id="gh-hand"></div>
-    <div class="gh-hub"></div>
-```
-
-With:
-
-```html
-  <div class="pl-ring" id="pl-ring">
-    <div class="pl-face"></div>
-    <div class="pl-dial" id="pl-dial"></div>
-    <div class="pl-hand" id="pl-hand"></div>
-    <div class="pl-hub"></div>
-```
-
----
-
-### Block 3: Replace [hex2-core.js lines 28-44](../hex2-core.js#L28-L44)
+`FALSEDGE_KEY` already exists (line 40), so only `AD_KEY` is new.
 
 ```js
   const BREAK_KEY = "hex2.break.start";
   const GRASS_KEY = "grass.count";
-  // Lockout dial: 12-hour face, 1/12 odds for +2 grass.
-  const GOLDEN_ODDS = 12;
-  const GOLDEN_SWEEP_MS = 1000;
-  // linear ramp down for no stupid slowness grrr
-  const GOLDEN_RAMP = 0.25;
-  // random fonts wheee
-  const GOLDEN_FONTS = [
-    "Marcellus", "Cinzel Decorative", "Bodoni Moda", "Eagle Lake",
-    "Uncial Antiqua", "MedievalSharp", "UnifrakturMaguntia", "Orbitron",
-    "Audiowide", "Rye", "Silkscreen", "Della Respira", "Metamorphous",
-    "Pinyon Script", "Iceberg", "Prata", "Abril Fatface", "Yeseva One",
-    "Limelight", "Philosopher", "Special Elite", "Share Tech Mono",
-    "Syncopate", "Gloock", "Rozha One", "Modern Antiqua", "Archivo Black",
-    "Rampart One", "Bruno Ace SC", "Tourney", "Tenor Sans", "Kings",
-    "Trade Winds", "Vast Shadow", "Zen Dots", "Ribeye"
-  ];
 ```
 
 With:
 
 ```js
   const BREAK_KEY = "hex2.break.start";
+  // the fake ad's roll while it's up, so a reload can't skip or reroll it
   const AD_KEY = "hex2.ad.active";
-  const FALSEDGE_KEY = "falsedge.data";
   const GRASS_KEY = "grass.count";
-  // Lockout dial: 12-hour face, 1/12 odds for +2 grass.
-  const JACKPLOCK_ODDS = 12;
-  const JACKPLOCK_SWEEP_MS = 1000;
-  // linear ramp down for no stupid slowness grrr
-  const JACKPLOCK_RAMP = 0.25;
-  // random fonts wheee
-  const JACKPLOCK_FONTS = [
-    "Marcellus", "Cinzel Decorative", "Bodoni Moda", "Eagle Lake",
-    "Uncial Antiqua", "MedievalSharp", "UnifrakturMaguntia", "Orbitron",
-    "Audiowide", "Rye", "Silkscreen", "Della Respira", "Metamorphous",
-    "Pinyon Script", "Iceberg", "Prata", "Abril Fatface", "Yeseva One",
-    "Limelight", "Philosopher", "Special Elite", "Share Tech Mono",
-    "Syncopate", "Gloock", "Rozha One", "Modern Antiqua", "Archivo Black",
-    "Rampart One", "Bruno Ace SC", "Tourney", "Tenor Sans", "Kings",
-    "Trade Winds", "Vast Shadow", "Zen Dots", "Ribeye"
-  ];
 ```
 
 ---
 
-### Block 4: Add at [hex2-core.js line 94](../hex2-core.js#L94)
+### Block 3: Replace [hex2-core.js lines 40-45](../hex2-core.js#L40-L45)
 
-Just prior:
+Cyno, above the first jackplock variable (`CLOVER_MARKS` until Block 10 renames it). "clover dial" also becomes "jackplock dial" via Block 10. The two wobble constants are new.
 
 ```js
-    set(k, v) {
-      try {
-        localStorage.setItem(k, v);
-      } catch (e) {
-        // private mode or a full quota; the game just stops persisting
+  const FALSEDGE_KEY = "falsedge.data";
+  // Lockout's clover dial: 12-hour face, +2 grass, every Nth mark wins.
+  const CLOVER_MARKS = 12;
+  const CLOVER_ODDS = [12, 6, 4];
+  const CLOVER_SWEEP_MS = 1000;
+  // linear ramp down for no stupid slowness grrr
+```
+
+With:
+
+```js
+  const FALSEDGE_KEY = "falsedge.data";
+  // Cyno: On behalf of our linguistically challenged non-sentient pals here, I
+  // will explain the joke. Jackpot, clock, and lockout are one word now. You
+  // may now appreciate this excellent demonstration of humour.
+  // Lockout's clover dial: 12-hour face, +2 grass, every Nth mark wins.
+  const CLOVER_MARKS = 12;
+  const CLOVER_ODDS = [12, 6, 4];
+  const CLOVER_SWEEP_MS = 1000;
+  // a reloaded dial wobbles on its number instead of spinning again
+  const CLOVER_WOBBLE_MS = 700;
+  const CLOVER_WOBBLE_DEG = 8;
+  // linear ramp down for no stupid slowness grrr
+```
+
+---
+
+### Block 4: Replace [hex2-core.js lines 101-104](../hex2-core.js#L101-L104)
+
+```js
       }
     },
+  };
+
 ```
 
-Added:
+With:
 
 ```js
+      }
+    },
     remove(k) {
       try {
         localStorage.removeItem(k);
-      } catch (e) {}
+      } catch (e) {
+        // blocked storage has nothing to remove
+      }
     },
+  };
+
 ```
 
 ---
 
-### Block 5: Replace [hex2-core.js lines 1433-1521](../hex2-core.js#L1433-L1521)
+### Block 5: Replace [hex2-core.js lines 1521-1536](../hex2-core.js#L1521-L1536)
+
+The landing (won/lost, +2) moves out of `sweepClover` into `landClover`, so the wobble can share it. `wobbleClover` is new: everything up to the number is lit and won/lost shows straight away; only the hand moves, a decaying wobble around the landed angle.
 
 ```js
-  // ----------------------- golden hour pre-roll -----------------------
-  const ghRing = document.getElementById("gh-ring");
-  const ghDial = document.getElementById("gh-dial");
-  const ghHand = document.getElementById("gh-hand");
-  let goldenPending = false;
-  let ghRaf = 0;
-
-  // 12 marks, 30 degrees apart, 12 at the top
-  function buildGoldenDial() {
-    if (!ghDial || ghDial.childElementCount) {
-      return;
-    }
-    for (let h = 1; h <= GOLDEN_ODDS; h++) {
-      const m = document.createElement("span");
-      m.className = "gh-mark";
-      m.style.setProperty("--a", (h * 30) + "deg");
-      m.textContent = String(h);
-      ghDial.appendChild(m);
-    }
-  }
-
-  // Decelerates, but never below GOLDEN_RAMP of its average speed.
-  function goldenEase(t) {
-    return (1 - GOLDEN_RAMP) * (1 - Math.pow(1 - t, 3)) + GOLDEN_RAMP * t;
-  }
-
-  function clearGolden() {
-    if (ghRaf) {
-      cancelAnimationFrame(ghRaf);
-      ghRaf = 0;
-    }
-    if (!ghRing) {
-      return;
-    }
-    ghRing.classList.remove("show", "won");
-    ghDial.querySelectorAll(".gh-mark").forEach(function (m) {
-      m.classList.remove("lit", "won", "lost");
-    });
-  }
-
-  // One lap to wind up, then a second that lights each mark as the hand
-  // passes it. What it lights stays lit.
-  function sweepGolden(hour) {
-    const marks = ghDial.querySelectorAll(".gh-mark");
-    const end = 360 + hour * 30;
-    const start = performance.now();
-    ghRing.classList.add("show");
-    function frame(now) {
-      const t = Math.min(1, (now - start) / GOLDEN_SWEEP_MS);
-      const a = end * goldenEase(t);
-      ghHand.style.transform =
-        "rotate(" + a.toFixed(2) + "deg)";
-      marks.forEach(function (m, i) {
-        m.classList.toggle(
-          "lit", a >= 360 + (i + 1) * 30);
-      });
-      if (t < 1 && end - a >= 0.4) {
-        ghRaf = requestAnimationFrame(frame);
-        return;
-      }
-      ghRaf = 0;
-      ghHand.style.transform = "rotate(" + end.toFixed(2) + "deg)";
-      if (hour !== GOLDEN_ODDS) {
+      clvRaf = 0;
+      clvHand.style.transform = "rotate(" + end.toFixed(2) + "deg)";
+      if (hour % odds !== 0) {
         marks[hour - 1].classList.add("lost");
         return;
       }
       marks[hour - 1].classList.add("won");
-      ghRing.classList.add("won");
-      goldenPending = true;
+      clvRing.classList.add("won");
+      cloverPending = true;
       if (earnNum) {
         earnNum.textContent = "+2";
       }
     }
-    ghRaf = requestAnimationFrame(frame);
+    clvRaf = requestAnimationFrame(frame);
   }
 
-  // Reset and roll the lockout dial animation
-  function preRollGolden() {
-    clearGolden();
-    goldenPending = false;
-    if (!ghRing) {
-      return;
-    }
-    buildGoldenDial();
-    const face = GOLDEN_FONTS[
-      Math.floor(Math.random() * GOLDEN_FONTS.length)];
-    ghDial.style.setProperty("--gh-font", '"' + face + '"');
-    sweepGolden(1 + Math.floor(Math.random() * GOLDEN_ODDS));
-  }
 ```
 
 With:
 
 ```js
-  // ----------------------- jackplock pre-roll -----------------------
-  const plRing = document.getElementById("pl-ring");
-  const plDial = document.getElementById("pl-dial");
-  const plHand = document.getElementById("pl-hand");
-  let jackplockPending = false;
-  let plRaf = 0;
+      clvRaf = 0;
+      landClover(marks, hour, odds);
+    }
+    clvRaf = requestAnimationFrame(frame);
+  }
 
-  // 12 marks, 30 degrees apart, 12 at the top
-  function buildJackplockDial() {
-    if (!plDial || plDial.childElementCount) {
+  // Parks the hand on the landed hour and marks it won or lost
+  function landClover(marks, hour, odds) {
+    clvHand.style.transform = "rotate(" + (360 + hour * 30) + "deg)";
+    if (hour % odds !== 0) {
+      marks[hour - 1].classList.add("lost");
       return;
     }
-    for (let h = 1; h <= JACKPLOCK_ODDS; h++) {
-      const m = document.createElement("span");
-      m.className = "pl-mark";
-      m.style.setProperty("--a", (h * 30) + "deg");
-      m.textContent = String(h);
-      plDial.appendChild(m);
+    marks[hour - 1].classList.add("won");
+    clvRing.classList.add("won");
+    cloverPending = true;
+    if (earnNum) {
+      earnNum.textContent = "+2";
     }
   }
 
-  // Decelerates, but never below JACKPLOCK_RAMP of its average speed.
-  function jackplockEase(t) {
-    return (1 - JACKPLOCK_RAMP) * (1 - Math.pow(1 - t, 3)) +
-      JACKPLOCK_RAMP * t;
-  }
-
-  function clearJackplock() {
-    if (plRaf) {
-      cancelAnimationFrame(plRaf);
-      plRaf = 0;
-    }
-    if (!plRing) {
-      return;
-    }
-    plRing.classList.remove("show", "won");
-    plDial.querySelectorAll(".pl-mark").forEach(function (m) {
-      m.classList.remove("lit", "won", "lost");
-    });
-  }
-
-  // One lap to wind up, then a second that lights each mark as the hand
-  // passes it. What it lights stays lit.
-  function sweepJackplock(hour) {
-    const marks = plDial.querySelectorAll(".pl-mark");
+  // Already spun before a reload: lands at once and wobbles on the number, so
+  // it reads as the same result rather than a fresh spin
+  function wobbleClover(hour, odds) {
+    const marks = clvDial.querySelectorAll(".clv-mark");
     const end = 360 + hour * 30;
     const start = performance.now();
-    plRing.classList.add("show");
+    clvRing.classList.add("show");
+    marks.forEach(function (m, i) {
+      m.classList.toggle("lit", i < hour);
+    });
+    landClover(marks, hour, odds);
     function frame(now) {
-      const t = Math.min(1, (now - start) / JACKPLOCK_SWEEP_MS);
-      const a = end * jackplockEase(t);
-      plHand.style.transform =
-        "rotate(" + a.toFixed(2) + "deg)";
-      marks.forEach(function (m, i) {
-        m.classList.toggle(
-          "lit", a >= 360 + (i + 1) * 30);
-      });
-      if (t < 1 && end - a >= 0.4) {
-        plRaf = requestAnimationFrame(frame);
+      const t = Math.min(1, (now - start) / CLOVER_WOBBLE_MS);
+      const wob = Math.sin(t * Math.PI * 6) * (1 - t);
+      const a = end + wob * CLOVER_WOBBLE_DEG;
+      clvHand.style.transform = "rotate(" + a.toFixed(2) + "deg)";
+      if (t < 1) {
+        clvRaf = requestAnimationFrame(frame);
         return;
       }
-      plRaf = 0;
-      plHand.style.transform = "rotate(" + end.toFixed(2) + "deg)";
-      if (hour !== JACKPLOCK_ODDS) {
-        marks[hour - 1].classList.add("lost");
-        return;
-      }
-      marks[hour - 1].classList.add("won");
-      plRing.classList.add("won");
-      jackplockPending = true;
-      if (earnNum) {
-        earnNum.textContent = "+2";
-      }
+      clvRaf = 0;
+      clvHand.style.transform = "rotate(" + end + "deg)";
     }
-    plRaf = requestAnimationFrame(frame);
+    clvRaf = requestAnimationFrame(frame);
   }
 
+```
+
+---
+
+### Block 6: Replace [hex2-core.js lines 1549-1588](../hex2-core.js#L1549-L1588)
+
+`showLockout` reuses a saved roll if there is one, otherwise rolls and saves a new one. `preRollClover` and `startFakeAd` take their numbers from the roll instead of rolling themselves.
+
+```js
   // Reset and roll the lockout dial animation
-  function preRollJackplock() {
-    clearJackplock();
-    jackplockPending = false;
-    if (!plRing) {
+  function preRollClover() {
+    clearClover();
+    cloverPending = false;
+    if (!clvRing) {
       return;
     }
-    buildJackplockDial();
-    const face = JACKPLOCK_FONTS[
-      Math.floor(Math.random() * JACKPLOCK_FONTS.length)];
-    plDial.style.setProperty("--pl-font", '"' + face + '"');
-    sweepJackplock(1 + Math.floor(Math.random() * JACKPLOCK_ODDS));
+    buildCloverDial();
+    const face = CLOVER_FONTS[
+      Math.floor(Math.random() * CLOVER_FONTS.length)];
+    clvDial.style.setProperty("--clv-font", '"' + face + '"');
+    const hour = 1 + Math.floor(Math.random() * CLOVER_MARKS);
+    sweepClover(hour, cloverOdds());
   }
-```
 
----
-
-### Block 6: Replace [hex2-core.js lines 1531-1534](../hex2-core.js#L1531-L1534)
-
-```js
+  // absent on the standalone public build, which is never timed
+  function showLockout() {
+    if (!lockout) {
+      return;
+    }
+    if (earnNum) {
+      earnNum.textContent = "+1";
+    }
     lockout.classList.add("show");
     startFakeAd();
-    preRollGolden();
+    preRollClover();
+  }
+
+  function startFakeAd() {
+    if (!fakeAd) {
+      return;
+    }
+    const span = FAKE_AD_MAX_S - FAKE_AD_MIN_S;
+    const secs = FAKE_AD_MIN_S + Math.floor(Math.random() * (span + 1));
+    fakeAdTotal = secs * 1000;
+    fakeAdReady = false;
+    fakeAd.disabled = true;
+    fakeAd.classList.remove("ready");
+    restartFakeAd();
   }
 ```
 
 With:
 
 ```js
+  // Reset the lockout dial and play this roll on it: a fresh spin, or a wobble
+  // on the number when it was already spun before a reload
+  function preRollClover(hour, replay) {
+    clearClover();
+    cloverPending = false;
+    if (!clvRing) {
+      return;
+    }
+    buildCloverDial();
+    const face = CLOVER_FONTS[
+      Math.floor(Math.random() * CLOVER_FONTS.length)];
+    clvDial.style.setProperty("--clv-font", '"' + face + '"');
+    if (replay) {
+      wobbleClover(hour, cloverOdds());
+      return;
+    }
+    sweepClover(hour, cloverOdds());
+  }
+
+  // A fresh ad length and dial landing for one lockout
+  function newRoll() {
+    const span = FAKE_AD_MAX_S - FAKE_AD_MIN_S;
+    return {
+      secs: FAKE_AD_MIN_S + Math.floor(Math.random() * (span + 1)),
+      hour: 1 + Math.floor(Math.random() * CLOVER_MARKS),
+    };
+  }
+
+  // The roll saved while the ad is up, or null if there isn't one
+  function savedRoll() {
+    try {
+      const roll = JSON.parse(store.get(AD_KEY));
+      if (roll && roll.secs && roll.hour) {
+        return roll;
+      }
+    } catch (e) {
+      // unreadable counts as no roll
+    }
+    return null;
+  }
+
+  // absent on the standalone public build, which is never timed
+  function showLockout() {
+    if (!lockout) {
+      return;
+    }
+    if (earnNum) {
+      earnNum.textContent = "+1";
+    }
     lockout.classList.add("show");
-    store.set(AD_KEY, "1");
-    startFakeAd();
-    preRollJackplock();
+    let roll = savedRoll();
+    const replay = Boolean(roll);
+    if (!roll) {
+      roll = newRoll();
+      store.set(AD_KEY, JSON.stringify(roll));
+    }
+    startFakeAd(roll.secs);
+    preRollClover(roll.hour, replay);
+  }
+
+  function startFakeAd(secs) {
+    if (!fakeAd) {
+      return;
+    }
+    fakeAdTotal = secs * 1000;
+    fakeAdReady = false;
+    fakeAd.disabled = true;
+    fakeAd.classList.remove("ready");
+    restartFakeAd();
   }
 ```
 
 ---
 
-### Block 7: Replace [hex2-core.js line 1580](../hex2-core.js#L1580)
+### Block 7: Replace [hex2-core.js lines 1733-1736](../hex2-core.js#L1733-L1736)
 
-```js
-    if (goldenPending) {
-```
-
-With:
-
-```js
-    if (jackplockPending) {
-```
-
----
-
-### Block 8: Replace [hex2-core.js lines 1603-1606](../hex2-core.js#L1603-L1606)
+Only sitting the ad out clears the saved roll.
 
 ```js
     payGrass();
-    goldenPending = false;
-    clearGolden();
+    cloverPending = false;
+    clearClover();
     // the pop plays over the lockout, so the break's 30s starts after it
 ```
 
@@ -378,16 +332,20 @@ With:
 ```js
     payGrass();
     store.remove(AD_KEY);
-    jackplockPending = false;
-    clearJackplock();
+    cloverPending = false;
+    clearClover();
     // the pop plays over the lockout, so the break's 30s starts after it
 ```
 
 ---
 
-### Block 9: Replace [hex2-core.js lines 1629-1640](../hex2-core.js#L1629-L1640)
+### Block 8: Replace [hex2-core.js lines 1757-1771](../hex2-core.js#L1757-L1771)
+
+Every call (page load, and the re-arm in `closeFakeAd`) grants a fresh 30s unless an ad is saved. `BREAK_KEY` is still written but no longer read for timing.
 
 ```js
+  }
+
   function startBreakTimer() {
     const started = parseInt(store.get(BREAK_KEY) || "0", 10);
     if (!started) {
@@ -400,19 +358,23 @@ With:
     }
     setTimeout(showLockout, left);
   }
+
 ```
 
 With:
 
 ```js
+  }
+
   let breakTimer = 0;
 
+  // Without Falsedge data this is never timed. A reload starts a fresh 30s on
+  // purpose (for now); only an ad that's already up survives one.
   function startBreakTimer() {
-    const hasFalsedge = Boolean(store.get(FALSEDGE_KEY));
-    if (!hasFalsedge) {
+    if (!store.get(FALSEDGE_KEY)) {
       return;
     }
-    if (store.get(AD_KEY) === "1") {
+    if (savedRoll()) {
       showLockout();
       return;
     }
@@ -423,29 +385,14 @@ With:
     }
     breakTimer = setTimeout(showLockout, BREAK_MS);
   }
-```
 
-Every call to `startBreakTimer()` — page load/reload (`hex2-core.js:1862`) or the re-arm after an ad finishes (`hex2-core.js:1613`) — now always grants a fresh full `BREAK_MS` window, unless `AD_KEY` says the ad is already up, in which case it skips straight to `showLockout()`. `BREAK_KEY` is written for bookkeeping only and never read back for timing, so a reload can no longer resume a stale countdown.
-
----
-
-### Block 10: Replace [hex2-core.js line 1823](../hex2-core.js#L1823)
-
-```js
-        goldenPending = false;
-```
-
-With:
-
-```js
-        jackplockPending = false;
 ```
 
 ---
 
-### Block 11: Add at [hex2-core.js line 1891](../hex2-core.js#L1891)
+### Block 9: Replace [hex2-core.js lines 1973-1975](../hex2-core.js#L1973-L1975)
 
-Just prior:
+Desktop: clicking off the window pauses the ad and coming back restarts it, matching the `visibilitychange` handler just above.
 
 ```js
         restartFakeAd();
@@ -453,9 +400,11 @@ Just prior:
     }
 ```
 
-Added:
+With:
 
 ```js
+        restartFakeAd();
+      });
       window.addEventListener("blur", function () {
         if (fakeAdReady || !lockout.classList.contains("show")) {
           return;
@@ -471,243 +420,45 @@ Added:
         }
         restartFakeAd();
       });
+    }
 ```
 
 ---
 
-### Block 12: Replace [style-hex2.css lines 457-460](../style-hex2.css#L457-L460)
+### Block 10: Script — clover → jackplock (run after Blocks 1–9)
 
-```css
-  .lockout.peek .fake-ad,
-  .lockout.peek .earn,
-  .lockout.peek .gh-ring,
-  .lockout.peek .lockout-card .hexbtn {
+Prefix `pl`. The first rule keeps the section header the same width (it'd otherwise grow by 3); it has to come before the general "clover dial" rule. The new names from Blocks 3, 5 and 6 (`CLOVER_WOBBLE_*`, `landClover`, `wobbleClover`) are covered too.
+
+```sh
+cd "c:/Users/Jacen/Documents/piyo/claudecode/mobile1sts/aulists"
+sed -i \
+  -e 's/--- clover dial pre-roll --/- jackplock dial pre-roll -/' \
+  -e 's/clover dial/jackplock dial/g' \
+  -e 's/\bCLOVER_/JACKPLOCK_/g' \
+  -e 's/\bcloverPending\b/jackplockPending/g' \
+  -e 's/\bbuildCloverDial\b/buildJackplockDial/g' \
+  -e 's/\bclearClover\b/clearJackplock/g' \
+  -e 's/\bcloverEase\b/jackplockEase/g' \
+  -e 's/\bsweepClover\b/sweepJackplock/g' \
+  -e 's/\blandClover\b/landJackplock/g' \
+  -e 's/\bwobbleClover\b/wobbleJackplock/g' \
+  -e 's/\bpreRollClover\b/preRollJackplock/g' \
+  -e 's/\bcloverOdds\b/jackplockOdds/g' \
+  -e 's/\bclv\([A-Z]\)/pl\1/g' \
+  -e 's/\bclv-/pl-/g' \
+  hex2-core.js style-hex2.css hex2.html
 ```
 
-With:
-
-```css
-  .lockout.peek .fake-ad,
-  .lockout.peek .earn,
-  .lockout.peek .pl-ring,
-  .lockout.peek .lockout-card .hexbtn {
-```
+Afterwards: grep for any leftover `clover`/`clv` (expect none) and re-check JS line widths.
 
 ---
 
-### Block 13: Replace [style-hex2.css lines 549-646](../style-hex2.css#L549-L646)
+### Block 11: changelog
 
-```css
-  /* ----------------------------- dial clock ----------------------------- */
-  .gh-ring {
-    --gh-d: 320px;
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: var(--gh-d);
-    height: var(--gh-d);
-    margin-left: calc(var(--gh-d) / -2);
-    margin-top: calc(var(--gh-d) / -2);
-    display: none;
-    /* never eats a tap: both lockout buttons are live from the first frame */
-    pointer-events: none;
-  }
-  .gh-ring.show {
-    display: block;
-  }
-  .gh-face {
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    border: 1px solid color-mix(in srgb, var(--hex-green) 20%, transparent);
-  }
-  .gh-ring.won .gh-face {
-    box-shadow:
-      0 0 6px var(--hex-green),
-      0 0 22px color-mix(in srgb, var(--hex-green) 90%, transparent);
-  }
-  .gh-dial {
-    position: absolute;
-    inset: 0;
-  }
-  /* Each mark is centred, pushed out along the radius by its own angle,
-     then counter-rotated so the numeral stays upright */
-  .gh-mark {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 2.4em;
-    height: 2.4em;
-    margin: -1.2em;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-family: var(--gh-font), serif;
-    font-size: 16px;
-    font-weight: 600;
-    line-height: 1;
-    color: color-mix(in srgb, var(--hex-green) 26%, transparent);
-    transform:
-      rotate(var(--a))
-      translateY(-140px)
-      rotate(calc(var(--a) * -1));
-  }
-  .gh-mark.lit {
-    color: var(--hex-green);
-    text-shadow: 0 0 12px color-mix(in srgb, var(--hex-green) 70%, transparent);
-  }
-  /* landed on 12 */
-  .gh-mark.won {
-    color: #e8fced;
-    text-shadow:
-      0 0 6px var(--hex-green),
-      0 0 22px color-mix(in srgb, var(--hex-green) 90%, transparent);
-  }
-  /* landed on anything else */
-  .gh-mark.lost {
-    color: var(--c-red, #f44b47);
-    text-shadow:
-      0 0 8px color-mix(in srgb, #f44b47 70%, transparent),
-      0 0 20px color-mix(in srgb, #f44b47 45%, transparent);
-  }
-  .gh-hand {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 2px;
-    height: 110px;
-    margin-left: -1px;
-    margin-top: -110px;
-    transform-origin: 50% 100%;
-    transform: rotate(0deg);
-    border-radius: 2px;
-    background: linear-gradient(
-      to top,
-      color-mix(in srgb, var(--hex-green) 10%, transparent),
-      var(--hex-green));
-  }
-  .gh-hub {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 7px;
-    height: 7px;
-    margin: -3.5px;
-    border-radius: 50%;
-    background: var(--hex-green);
-  }
-```
+increment: +0.1 (v2.27.2 → v2.28)
 
-With:
-
-```css
-  /* ----------------------------- dial clock ----------------------------- */
-  .pl-ring {
-    --pl-d: 320px;
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: var(--pl-d);
-    height: var(--pl-d);
-    margin-left: calc(var(--pl-d) / -2);
-    margin-top: calc(var(--pl-d) / -2);
-    display: none;
-    /* never eats a tap: both lockout buttons are live from the first frame */
-    pointer-events: none;
-  }
-  .pl-ring.show {
-    display: block;
-  }
-  .pl-face {
-    position: absolute;
-    inset: 0;
-    border-radius: 50%;
-    border: 1px solid color-mix(in srgb, var(--hex-green) 20%, transparent);
-  }
-  .pl-ring.won .pl-face {
-    box-shadow:
-      0 0 6px var(--hex-green),
-      0 0 22px color-mix(in srgb, var(--hex-green) 90%, transparent);
-  }
-  .pl-dial {
-    position: absolute;
-    inset: 0;
-  }
-  /* Each mark is centred, pushed out along the radius by its own angle,
-     then counter-rotated so the numeral stays upright */
-  .pl-mark {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 2.4em;
-    height: 2.4em;
-    margin: -1.2em;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    font-family: var(--pl-font), serif;
-    font-size: 16px;
-    font-weight: 600;
-    line-height: 1;
-    color: color-mix(in srgb, var(--hex-green) 26%, transparent);
-    transform:
-      rotate(var(--a))
-      translateY(-140px)
-      rotate(calc(var(--a) * -1));
-  }
-  .pl-mark.lit {
-    color: var(--hex-green);
-    text-shadow: 0 0 12px color-mix(in srgb, var(--hex-green) 70%, transparent);
-  }
-  /* landed on 12 */
-  .pl-mark.won {
-    color: #e8fced;
-    text-shadow:
-      0 0 6px var(--hex-green),
-      0 0 22px color-mix(in srgb, var(--hex-green) 90%, transparent);
-  }
-  /* landed on anything else */
-  .pl-mark.lost {
-    color: var(--c-red, #f44b47);
-    text-shadow:
-      0 0 8px color-mix(in srgb, #f44b47 70%, transparent),
-      0 0 20px color-mix(in srgb, #f44b47 45%, transparent);
-  }
-  .pl-hand {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 2px;
-    height: 110px;
-    margin-left: -1px;
-    margin-top: -110px;
-    transform-origin: 50% 100%;
-    transform: rotate(0deg);
-    border-radius: 2px;
-    background: linear-gradient(
-      to top,
-      color-mix(in srgb, var(--hex-green) 10%, transparent),
-      var(--hex-green));
-  }
-  .pl-hub {
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 7px;
-    height: 7px;
-    margin: -3.5px;
-    border-radius: 50%;
-    background: var(--hex-green);
-  }
-```
+- Hex 2^: the fake ad is harder to dodge. While it's up, it survives reloads and direct visits with the same length and the same dial result, so reloading can't reroll either one. A reloaded dial wobbles on its number instead of spinning again.
+- The break timer runs whenever you have Falsedge data, however you got to the game. Going to Hex 2^ from Falsedge always starts a fresh break.
+- On desktop, clicking off the window pauses the ad, same as switching tabs.
 
 ---
-
-### Block 14: changelog
-
-increment: +0.02
-
-- Ad lockout screen now persists across reload/direct visit while the ad is actually showing; the 30s break before it always restarts fresh on reload, gated on Falsedge data existing.
-- Launching "Go to Hex 2^" from Falsedge always clears any prior ad lockout.
-- Fake ad countdown pauses on desktop window blur, resumes on focus.
-- Renamed every "golden"/`gh-` identifier left over from the removed golden-hour feature to "jackplock" (`JACKPLOCK_ODDS`, `plRing`/`plDial`/`plHand`, `jackplockPending`, `buildJackplockDial`, `jackplockEase`, `clearJackplock`, `sweepJackplock`, `preRollJackplock`, `.pl-*` CSS classes, `--pl-d`/`--pl-font`) across `hex2.html`, `hex2-core.js`, and `style-hex2.css`.

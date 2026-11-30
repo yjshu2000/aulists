@@ -1564,27 +1564,108 @@
   }
 
   /**
-   * Completes a task at the present moment, awarding whatever tier is live
-   * right now. Past every tier it still pays 0.1 within 24h of the deadline.
+   * Completes a task as of a given moment, awarding whatever tier was live
+   * then. Past every tier it still pays 0.1 within 24h of the deadline.
+   * @param {string} id - the task id.
+   * @param {Date} when - the completion moment.
+   * @param {string} label - the undo entry's name.
+   */
+  function completeAt(id, when, label) {
+    var task = findTask(id);
+    if (!task) return;
+    var tiers = tierList(task);
+    var idx = liveTierIndex(tiers, when);
+    var award = 0;
+    var byText = "none (failed)";
+    var late = when.getTime() - new Date(task.deadline).getTime();
+    if (idx !== -1) {
+      award = tiers[idx].pts + earlyBonus(task, when);
+      byText = completedByText(task, when);
+    } else if (late <= DAY_MS) {
+      award = DAYLATE_AWARD;
+      byText = formatDateTime(when);
+    }
+    resolveTask(id, when, award, byText, "complete", label);
+  }
+
+  /**
+   * Completes a task at the present moment.
    * @param {string} id - the task id.
    */
   function completeNow(id) {
-    var task = findTask(id);
-    if (!task) return;
+    completeAt(id, getNow(), "complete now");
+  }
+
+  /**
+   * Opens the backdate modal: pick when a task was really finished, and it's
+   * scored as "complete now" would have scored it then.
+   * @param {string} id - the task id.
+   */
+  function openBackdate(id) {
     var now = getNow();
-    var tiers = tierList(task);
-    var idx = liveTierIndex(tiers, now);
-    var award = 0;
-    var byText = "none (failed)";
-    var late = now.getTime() - new Date(task.deadline).getTime();
-    if (idx !== -1) {
-      award = tiers[idx].pts + earlyBonus(task, now);
-      byText = completedByText(task, now);
-    } else if (late <= DAY_MS) {
-      award = DAYLATE_AWARD;
-      byText = formatDateTime(now);
-    }
-    resolveTask(id, now, award, byText, "complete", "complete now");
+    var scrim = el("div", "bd-scrim");
+    var panel = el("div", "bd-panel");
+    var close = function () {
+      scrim.remove();
+      panel.remove();
+    };
+    scrim.addEventListener("click", close);
+
+    var x = el("button", "bd-x", "✕");
+    x.setAttribute("aria-label", "Close");
+    x.addEventListener("click", close);
+    panel.appendChild(x);
+    panel.appendChild(el("div", "bd-title", "completed at"));
+
+    var date = el("input", "date-input");
+    date.type = "date";
+    date.max = dayKey(now);
+    date.value = dayKey(now);
+    var timeValue = "";
+    var time = buildTimeSelects("", function (v) {
+      timeValue = v;
+      refresh();
+    });
+    var fields = el("div", "bd-fields");
+    fields.appendChild(date);
+    fields.appendChild(time);
+    panel.appendChild(fields);
+
+    var actions = el("div", "bd-actions");
+    var cancel = el("button", "btn", "cancel");
+    cancel.addEventListener("click", close);
+    var ok = el("button", "btn", "complete task");
+    actions.appendChild(cancel);
+    actions.appendChild(ok);
+    panel.appendChild(actions);
+
+    // null until both fields are filled with a moment that isn't still ahead
+    var picked = function () {
+      if (!date.value || !timeValue) {
+        return null;
+      }
+      var when = new Date(date.value + "T" + timeValue);
+      if (when.getTime() > getNow().getTime()) {
+        return null;
+      }
+      return when;
+    };
+    var refresh = function () {
+      ok.disabled = !picked();
+    };
+    date.addEventListener("input", refresh);
+    refresh();
+    ok.addEventListener("click", function () {
+      var when = picked();
+      if (!when) {
+        return;
+      }
+      close();
+      completeAt(id, when, "completed at");
+    });
+
+    document.body.appendChild(scrim);
+    document.body.appendChild(panel);
   }
 
   /**
@@ -2938,7 +3019,11 @@
     block.appendChild(actions);
 
     var before = el("div", "before-row");
-    before.appendChild(el("span", "before-label", "completed before:"));
+    var beforeLabel = el("button", "before-label", "completed before:");
+    beforeLabel.addEventListener("click", function () {
+      openBackdate(id);
+    });
+    before.appendChild(beforeLabel);
     tiers.forEach(function (tier, i) {
       if (tier.at.getTime() >= now.getTime()) return;
       var b = el("button", "btn before-btn", hhmm(tier.at));
