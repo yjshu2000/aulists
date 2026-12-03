@@ -46,6 +46,10 @@
   // completing past the last tier but within 24h of the deadline pays this
   var DAYLATE_AWARD = 0.1;
   var DAY_ABBR = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var MONTH_ABBR = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+  ];
 
   // the active-task stack walks the page ramp's blue stretch backwards
   var TASK_HUE_SOONEST = 224;
@@ -3002,6 +3006,10 @@
         if (further) {
           line.appendChild(document.createTextNode(
             " (" + DAY_ABBR[tier.at.getDay()] + ")"));
+        } else if (live === -1) {
+          line.appendChild(document.createTextNode(
+            " (" + MONTH_ABBR[tier.at.getMonth()] + pad2(tier.at.getDate()) +
+            ")"));
         }
         line.appendChild(document.createTextNode(" for " + tier.pts + " pts"));
         tierWrap.appendChild(line);
