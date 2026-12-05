@@ -11,8 +11,14 @@
   var COPY_WINDOW_MS = 10 * 60 * 1000;
   var DAY_MS = 24 * 60 * 60 * 1000;
   var WEEK_MS = 7 * DAY_MS;
-  // cancelling a dated `others` activation locks that row out this long
-  var COOLDOWN_MS = 36 * 60 * 60 * 1000;
+  // cancelling a task locks the row it came from out this long, picked by which
+  // list the row is in and whether its activation carried a date
+  var COOLDOWN_DATED_MS = 36 * 60 * 60 * 1000;
+  var COOLDOWN_UNDATED_MS = 24 * 60 * 60 * 1000;
+  var COOLDOWN_DAILY_MS = 18 * 60 * 60 * 1000;
+  // quick-time button offsets, in minutes
+  var SET_TIME_OFFSETS = [30, 40, 50, 60];
+  var DAILY_TIME_OFFSETS = [20, 30, 42, 60];
   // Streak: lives in `state`, so undo rewinds it with everything else. Setting
   // a task adds +6h to the streak window while under 24h remaining, +2h once
   // 24h or over, capping at +36h. Pays +0.1 pts per calendar day of active
@@ -87,6 +93,9 @@
     dailies: { text: "", time: "", mode: null },
     others: { text: "", time: "", mode: null, date: "" }
   };
+
+  // daily rows' held quick times, by row id; never saved
+  var heldTimes = {};
 
   // ------------------------------- primitives --------------------------------
   /**
@@ -376,16 +385,17 @@
    * A few things about the shape that the fields themselves don't record:
    *
    * `templates` holds the ACTIVATE (dailies) rows - disposable presets, {id,
-   * text, time, mode}. It's called templates bcuz that's what it used to be 
-   * called and there's already user data.
+   * text, time, mode, cooldownUntil}. It's called templates bcuz that's what it
+   * used to be called and there's already user data.
    *
    * `others` holds the ACTIVATE (others) rows - persistent records where the
    * row *is* the item, {id, text, time, mode, date, lastDone, cooldownUntil}.
    *
-   * An active task is {id, text, deadline, mode, edits, sourceRowId, hadDate},
-   * and `sourceRowId` points at the `others` row it was spawned from. Deleting
-   * that row is deliberately never blocked, so the id may point at nothing; a
-   * miss is the documented case, not a bug to guard against.
+   * An active task is {id, text, deadline, mode, edits, sourceRowId,
+   * sourceKind, hadDate}. `sourceRowId` points at the row it was spawned from
+   * and `sourceKind` names its list. Deleting that row is deliberately never
+   * blocked, so the id may point at nothing; a miss is the documented case, not
+   * a bug to guard against. A task set through SET has neither field.
    *
    * `edits` counts an active task's paid edits; the next one costs edits + 1
    * grass. `grassSpent` totals every such payment, inside `state` so that undo
@@ -894,19 +904,34 @@
   }
 
   /**
-   * Resolves a task's `sourceRowId` back to its `others` row. A miss is the
-   * normal case rather than an error - deleting a row is never blocked, so a
-   * live task routinely outlives the row it was spawned from.
+   * Resolves a task's `sourceRowId` back to its row, in the list `sourceKind`
+   * names. A miss is the normal case rather than an error - deleting a row is
+   * never blocked, so a live task routinely outlives the row it came from.
    * @param {Object} task - the active task.
    * @returns {Object|undefined} the row, if there is one and it still exists.
    */
   function sourceRowOf(task) {
     if (!task.sourceRowId) return undefined;
-    return findRow("others", task.sourceRowId);
+    return findRow(task.sourceKind, task.sourceRowId);
   }
 
   /**
-   * Milliseconds left on an `others` row's cancel cooldown.
+   * How long a cancel locks the row the task came from.
+   * @param {Object} task - the task being cancelled.
+   * @returns {number} the cooldown length in ms.
+   */
+  function cancelCooldownMs(task) {
+    if (task.sourceKind === "dailies") {
+      return COOLDOWN_DAILY_MS;
+    }
+    if (task.hadDate) {
+      return COOLDOWN_DATED_MS;
+    }
+    return COOLDOWN_UNDATED_MS;
+  }
+
+  /**
+   * Milliseconds left on a row's cancel cooldown.
    * @param {Object} row - the row.
    * @param {Date} now - the reference moment.
    * @returns {number} the remainder, or 0 if the row isn't on cooldown.
@@ -1492,15 +1517,13 @@
   // ------------------------------ task lifecycle -----------------------------
   /**
    * Resolves an active task: awards points, writes its ledger entry, drops it
-   * from `activeTasks`, and stamps whatever its source `others` row is owed -
-   * `lastDone` on any completion, on time or late, and a 36h cancel cooldown
-   * on a cancel that was activated with a date. A cancel never stamps
-   * `lastDone`, and a source row that has since been deleted takes neither
-   * stamp.
+   * from `activeTasks`, and stamps whatever its source row is owed. Every
+   * cancel stamps a cooldown, whose length `cancelCooldownMs` picks. A
+   * completion stamps `lastDone` instead, on `others` rows only. A source row
+   * that has since been deleted takes no stamp at all.
    *
-   * A non-recurring row is the exception: completing it deletes the row
-   * outright, and cancelling it takes the cooldown whether it carried a date
-   * or not.
+   * A non-recurring row is the exception on the completion path only:
+   * completing it deletes the row outright rather than stamping it.
    * @param {string} id - the task id.
    * @param {Date} when - the effective completion time.
    * @param {number} award - points awarded (0 for cancelled, and for
@@ -1522,16 +1545,18 @@
     state.scr = newScr;
     state.pts = state.pts + delta;
     var row = sourceRowOf(task);
-    if (row && kind === "complete" && row.nonRecurring) {
-      var rowAt = indexOfRow("others", row.id);
-      if (rowAt !== -1) {
-        state.others.splice(rowAt, 1);
+    if (row && kind === "cancel") {
+      row.cooldownUntil = new Date(
+        getNow().getTime() + cancelCooldownMs(task)).toISOString();
+    } else if (row && task.sourceKind === "others") {
+      if (row.nonRecurring) {
+        var rowAt = indexOfRow("others", row.id);
+        if (rowAt !== -1) {
+          state.others.splice(rowAt, 1);
+        }
+      } else {
+        row.lastDone = when.toISOString();
       }
-    } else if (row && kind === "complete") {
-      row.lastDone = when.toISOString();
-    } else if (row && (task.hadDate || row.nonRecurring)) {
-      row.cooldownUntil =
-        new Date(getNow().getTime() + COOLDOWN_MS).toISOString();
     }
     var at = indexOfTask(id);
     if (at !== -1) {
@@ -1690,8 +1715,8 @@
 
   /**
    * Cancels a task: no points, a "none (cancelled)" ledger entry, no
-   * `lastDone`, and - only if it was activated with a date set - a 36h
-   * cooldown on the `others` row it came from.
+   * `lastDone`, and a cooldown on the row it came from - 36h dated, 24h
+   * undated, 18h for a daily.
    * @param {string} id - the task id.
    */
   function cancelTask(id) {
@@ -2143,7 +2168,8 @@
         id: uid(),
         text: text,
         time: draft.time,
-        mode: draft.mode
+        mode: draft.mode,
+        cooldownUntil: null
       });
       adderDrafts.dailies = { text: "", time: "", mode: null };
     }
@@ -2200,9 +2226,9 @@
   }
 
   /**
-   * Deletes a row. Never blocked, even on an `others` row with a live task
-   * still out: that task keeps running with a `sourceRowId` pointing at
-   * nothing, and resolves later without stamping anything.
+   * Deletes a row. Never blocked, even on a row with a live task still out:
+   * that task keeps running with a `sourceRowId` pointing at nothing, and
+   * resolves later without stamping anything.
    * @param {string} kind - "dailies" or "others".
    * @param {string} id - the row id.
    */
@@ -2313,9 +2339,10 @@
 
   /**
    * Creates an active task straight from a row, bypassing SET entirely. Text,
-   * WL/HL and a time are all required in both sections; the date is optional
-   * and only exists on `others` rows. An `others` row additionally has to be
-   * off cooldown and have no live task of its own already out.
+   * WL/HL and a time are all required in both sections, and a row on cooldown
+   * needs a bypasser in both. A daily uses its held quick time, if it has one,
+   * over its own. The date is optional and only exists on `others` rows, which
+   * additionally must have no live task already out.
    * @param {string} kind - "dailies" or "others".
    * @param {string} id - the row id.
    */
@@ -2336,18 +2363,22 @@
       toast("Pick DL, WL, HL or MT");
       return;
     }
-    if (!row.time) {
+    var time = row.time;
+    if (heldTimes[id]) {
+      time = heldTimes[id];
+    }
+    if (!time) {
       toast("Task needs a time");
       return;
     }
+    var left = cooldownLeft(row, now);
+    // a lockdown's bypasser already covers the cooldown too
+    if (left > 0 && !bypass) {
+      bypass = "on cooldown - " + formatLeft(left) + " left";
+      if (!canBypass(bypass)) return;
+    }
     var date = "";
     if (kind === "others") {
-      var left = cooldownLeft(row, now);
-      // a lockdown's bypasser already covers the cooldown too
-      if (left > 0 && !bypass) {
-        bypass = "on cooldown - " + formatLeft(left) + " left";
-        if (!canBypass(bypass)) return;
-      }
       if (rowIsOut(id)) {
         toast("already out as a task");
         return;
@@ -2358,7 +2389,7 @@
         return;
       }
     }
-    var deadline = resolveDeadline(row.time, date, now);
+    var deadline = resolveDeadline(time, date, now);
     if (deadline.getTime() <= now.getTime()) {
       toast("invalid time");
       return;
@@ -2375,18 +2406,18 @@
       text: text,
       deadline: iso,
       mode: row.mode,
-      edits: 0
+      edits: 0,
+      sourceRowId: id,
+      sourceKind: kind
     };
     if (kind === "others") {
-      task.sourceRowId = id;
       // the cancel cooldown keys off this, not off the deadline: a dated
       // activation may still land inside 24h and so never look "further"
       task.hadDate = date !== "";
       row.date = "";
-    } else {
-      task.daily = true;
     }
     state.activeTasks.push(task);
+    delete heldTimes[id];
     save();
     render();
     // the swipe leaves the row where it is and the task appears somewhere
@@ -3109,16 +3140,17 @@
   }
 
   /**
-   * Builds the five SET time buttons: +30/+40/+50/+60 minutes each rounded up
-   * to the next 10-minute mark, then the smallest whole hour strictly after
-   * the fourth.
+   * The clock times for a row of quick-time buttons: each offset in minutes
+   * rounded up to the next 10-minute mark, then the smallest whole hour
+   * strictly after the last.
    * @param {Date} now - the reference moment.
-   * @returns {string[]} five clock times, "HH:MM".
+   * @param {number[]} offsets - minutes ahead, ascending.
+   * @returns {string[]} clock times, "HH:MM", one more than `offsets`.
    */
-  function timeButtonTimes(now) {
+  function timeButtonTimes(now, offsets) {
     var out = [];
     var last = null;
-    [30, 40, 50, 60].forEach(function (m) {
+    offsets.forEach(function (m) {
       last = ceil10(addMinutes(now, m));
       out.push(hhmm(last));
     });
@@ -3303,7 +3335,7 @@
 
     var btnRow = el("div", "time-btns");
     btnRow.appendChild(el("span", "time-btns-label", "by"));
-    timeButtonTimes(now).forEach(function (t) {
+    timeButtonTimes(now, SET_TIME_OFFSETS).forEach(function (t) {
       var b = el("button", "time-btn", t);
       if (t === chosen) {
         b.classList.add("on");
@@ -3354,7 +3386,8 @@
   /**
    * Builds a row's hamburger button and its dropdown menu. The menu is built
    * lazily on tap and torn down by `closeAllMenus`. `Activate` and `Prefill
-   * SET` duplicate the two swipes so the app is testable on desktop.
+   * SET` duplicate the two swipes so the app is testable on desktop. `Prefill
+   * SET` is `others` only.
    * @param {string} kind - "dailies" or "others".
    * @param {string} id - the row id.
    * @param {Element} row - the row, for the inline text editor.
@@ -3409,12 +3442,14 @@
       });
       menu.appendChild(act);
 
-      var pre = el("button", "", "Prefill SET");
-      pre.addEventListener("click", function () {
-        closeAllMenus();
-        prefillFromRow(kind, id);
-      });
-      menu.appendChild(pre);
+      if (kind === "others") {
+        var pre = el("button", "", "Prefill SET");
+        pre.addEventListener("click", function () {
+          closeAllMenus();
+          prefillFromRow(kind, id);
+        });
+        menu.appendChild(pre);
+      }
 
       var edit = el("button", "", "Edit");
       edit.addEventListener("click", function () {
@@ -3506,17 +3541,21 @@
       editRow(kind, id, "text", v);
     });
     row.appendChild(textRow);
-    if (kind === "others") {
-      var left = cooldownLeft(r, now);
-      if (left > 0) {
-        row.classList.add("row-oncooldown");
-        row.appendChild(el("div", "row-oncooldown-note",
-          "on cooldown - " + formatLeft(left) + " left"));
-      }
+    var left = cooldownLeft(r, now);
+    if (left > 0) {
+      row.classList.add("row-oncooldown");
+      row.appendChild(el("div", "row-oncooldown-note",
+        "on cooldown - " + formatLeft(left) + " left"));
     }
     var controls = el("div", "tpl-controls");
-    controls.appendChild(buildByTime(r.time || "", function (v) {
+    var shownTime = r.time || "";
+    if (heldTimes[id]) {
+      shownTime = heldTimes[id];
+    }
+    controls.appendChild(buildByTime(shownTime, function (v) {
+      delete heldTimes[id];
       editRow(kind, id, "time", v);
+      render();
     }));
     // only `others` splits; dailies doesn't split line
     if (kind === "others") {
@@ -3550,14 +3589,45 @@
     }
     controls.appendChild(buildRowMenu(kind, id, row));
     row.appendChild(controls);
+    if (kind === "dailies") {
+      row.appendChild(buildQuickTimes(id, now));
+    }
     swipeCore(row, function (dir) {
       if (dir === "left") {
         activateRow(kind, id);
-      } else {
+      } else if (kind === "others") {
         prefillFromRow(kind, id);
       }
     });
     return row;
+  }
+
+  /**
+   * Builds a daily row's quick-time buttons. Tapping one holds that time for
+   * the row's next activation without saving it to the row; tapping the lit one
+   * again lets it go.
+   * @param {string} id - the row id.
+   * @param {Date} now - the reference moment.
+   * @returns {Element} the button line.
+   */
+  function buildQuickTimes(id, now) {
+    var btnRow = el("div", "time-btns");
+    timeButtonTimes(now, DAILY_TIME_OFFSETS).forEach(function (t) {
+      var b = el("button", "time-btn", t);
+      if (t === heldTimes[id]) {
+        b.classList.add("on");
+      }
+      b.addEventListener("click", function () {
+        if (heldTimes[id] === t) {
+          delete heldTimes[id];
+        } else {
+          heldTimes[id] = t;
+        }
+        render();
+      });
+      btnRow.appendChild(b);
+    });
+    return btnRow;
   }
 
   /**

@@ -28,6 +28,17 @@
   <h2>Change logs</h2>
 
   <div class="changelog-entry">
+    <h3>v2.29 <span class="changelog-date">2026-12-04 20H</span></h3>
+    <ul>
+      <li>Cancelling a task now always locks the row it came from: 36h for a dated <code>others</code> row, 24h for an undated one, 18h for a dailies row.</li>
+      <li>Dailies rows can go on cooldown for the first time, with the same dimmed <code>on cooldown - Xh left</code> note. A bypasser still gets you past any cooldown.</li>
+      <li>Non-recurring rows no longer get special cooldown treatment, since every cancel takes one now. Completing one still deletes it.</li>
+      <li>Dailies rows get their own quick-time buttons (+20, +30, +42, +60, next hour). Tapping one holds that time for the next activation without changing the row's usual time, and tapping it again lets it go.</li>
+      <li>Dailies rows no longer swipe into SET (and lose <code>Prefill SET</code> from their menu).</li>
+    </ul>
+  </div>
+
+  <div class="changelog-entry">
     <h3>v2.28.1 <span class="changelog-date">2026-12-03 00H</span></h3>
     <ul>
       <li>Once every tier of a task has passed, each tier line shows its date, like <code>(Nov27)</code>, so you can tell how old it is.</li>
