@@ -20,13 +20,13 @@
   var SET_TIME_OFFSETS = [30, 40, 50, 60];
   var DAILY_TIME_OFFSETS = [20, 30, 42, 60];
   // Streak: lives in `state`, so undo rewinds it with everything else. Setting
-  // a task adds +6h to the streak window while under 24h remaining, +2h once
-  // 24h or over, capping at +36h. Pays +0.1 pts per calendar day of active
-  // streak, capping at +1.0 (day 10). Running out breaks the streak.
-  var STREAK_STEP_MS = 6 * 60 * 60 * 1000;
-  var STREAK_SLOW_STEP_MS = 2 * 60 * 60 * 1000;
-  var STREAK_SLOW_THRESHOLD_MS = 24 * 60 * 60 * 1000;
-  var STREAK_MAX_MS = 36 * 60 * 60 * 1000;
+  // a task adds +4h to the streak window and completing one +2h, capping at
+  // 48h left; only a set can start a streak. Pays +0.1 pts per calendar day of
+  // active streak, capping at +1.0 (day 10), split between the set and the
+  // completion. Running out breaks the streak.
+  var STREAK_SET_STEP_MS = 4 * 60 * 60 * 1000;
+  var STREAK_DONE_STEP_MS = 2 * 60 * 60 * 1000;
+  var STREAK_MAX_MS = 48 * 60 * 60 * 1000;
   var STREAK_DAY_AWARD = 0.1;
   var STREAK_MAX_AWARD = 1.0;
   // a broken streak locks task setting out this long
@@ -1520,7 +1520,8 @@
    * from `activeTasks`, and stamps whatever its source row is owed. Every
    * cancel stamps a cooldown, whose length `cancelCooldownMs` picks. A
    * completion stamps `lastDone` instead, on `others` rows only. A source row
-   * that has since been deleted takes no stamp at all.
+   * that has since been deleted takes no stamp at all. A completion also feeds
+   * the streak.
    *
    * A non-recurring row is the exception on the completion path only:
    * completing it deletes the row outright rather than stamping it.
@@ -1544,6 +1545,9 @@
       taskEntryText(task, byText, oldPts, delta, oldScr, award));
     state.scr = newScr;
     state.pts = state.pts + delta;
+    if (kind === "complete") {
+      awardStreakDone(getNow());
+    }
     var row = sourceRowOf(task);
     if (row && kind === "cancel") {
       row.cooldownUntil = new Date(
@@ -2017,7 +2021,8 @@
   }
 
   /**
-   * Bonus points for setting a task right now.
+   * The full streak bonus right now, before it's split between set and
+   * completion.
    * @param {Date} now - the reference moment.
    * @returns {number} 0.1 on day 1, up to 1.0 on day 10.
    */
@@ -2028,37 +2033,74 @@
   }
 
   /**
-   * Advances the streak window on task set: +6h while under 24h remaining, +2h
-   * once 24h or over, capped at +36h. Updates the calendar start day, awards
-   * the bonus. Rides the caller's undo entry.
+   * A set's or a completion's half of the streak bonus, in whole tenths; the
+   * set takes the odd tenth.
+   * @param {Date} now - the reference moment.
+   * @param {boolean} isSet - true for a set, false for a completion.
+   * @returns {number} the share, to one decimal.
+   */
+  function streakShare(now, isSet) {
+    var tenths = Math.round(streakAward(now) * 10);
+    var share = Math.floor(tenths / 2);
+    if (isSet) {
+      share = tenths - share;
+    }
+    return share / 10;
+  }
+
+  /**
+   * Adds a streak bonus to `scr`, carrying any whole point over into `pts`.
+   * @param {number} award - the bonus, to one decimal.
+   */
+  function payStreakBonus(award) {
+    var before = Math.floor(state.scr);
+    state.scr = roundScr(state.scr + award);
+    state.pts =
+      state.pts + (Math.floor(state.scr) - before);
+  }
+
+  /**
+   * Advances the streak window on task set: +4h, capped at 48h left, or opens a
+   * fresh 4h window. Awards the set's share of the bonus. Rides the caller's
+   * undo entry.
    * @param {Date} now - the reference moment.
    */
   function awardStreakSet(now) {
     var c = state.streak;
-    var award = STREAK_DAY_AWARD;
+    var award = streakShare(now, true);
     if (c && now.getTime() < c.end) {
-      award = streakAward(now);
-      var remainingMs = c.end - now.getTime();
-      var step = STREAK_STEP_MS;
-      if (remainingMs >= STREAK_SLOW_THRESHOLD_MS) {
-        step = STREAK_SLOW_STEP_MS;
-      }
       state.streak = {
         startDay: c.startDay,
         end: Math.min(
-          c.end + step,
+          c.end + STREAK_SET_STEP_MS,
           now.getTime() + STREAK_MAX_MS)
       };
     } else {
       state.streak = {
         startDay: dayKey(now),
-        end: now.getTime() + STREAK_STEP_MS
+        end: now.getTime() + STREAK_SET_STEP_MS
       };
     }
-    var before = Math.floor(state.scr);
-    state.scr = roundScr(state.scr + award);
-    state.pts =
-      state.pts + (Math.floor(state.scr) - before);
+    payStreakBonus(award);
+  }
+
+  /**
+   * Advances a running streak window on task completion: +2h, capped at 48h
+   * left, plus the completion's share of the bonus. Never starts a streak.
+   * Rides the caller's undo entry.
+   * @param {Date} now - the reference moment.
+   */
+  function awardStreakDone(now) {
+    var c = state.streak;
+    if (!c || now.getTime() >= c.end) return;
+    var award = streakShare(now, false);
+    state.streak = {
+      startDay: c.startDay,
+      end: Math.min(
+        c.end + STREAK_DONE_STEP_MS,
+        now.getTime() + STREAK_MAX_MS)
+    };
+    payStreakBonus(award);
   }
 
   /**
