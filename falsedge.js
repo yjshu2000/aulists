@@ -1004,13 +1004,17 @@
   }
 
   /**
-   * Whether a task's deadline has passed, which shuts its time editor.
+   * Whether a task's deadline has passed, which shuts its time editor. Floors
+   * `now` to the minute like `liveTierIndex`, so the editor stays open for as
+   * long as completing still counts as on time.
    * @param {Object} task - the active task.
    * @param {Date} now - the reference moment.
-   * @returns {boolean} true once the deadline is behind `now`.
+   * @returns {boolean} true once the deadline's minute is over.
    */
   function deadlinePassed(task, now) {
-    return new Date(task.deadline).getTime() <= now.getTime();
+    var floored = new Date(now.getTime());
+    floored.setSeconds(0, 0);
+    return new Date(task.deadline).getTime() < floored.getTime();
   }
 
   /**
@@ -1520,8 +1524,8 @@
    * from `activeTasks`, and stamps whatever its source row is owed. Every
    * cancel stamps a cooldown, whose length `cancelCooldownMs` picks. A
    * completion stamps `lastDone` instead, on `others` rows only. A source row
-   * that has since been deleted takes no stamp at all. A completion also feeds
-   * the streak.
+   * that has since been deleted takes no stamp at all. A completion no more
+   * than 24h past the deadline also feeds the streak.
    *
    * A non-recurring row is the exception on the completion path only:
    * completing it deletes the row outright rather than stamping it.
@@ -1545,7 +1549,8 @@
       taskEntryText(task, byText, oldPts, delta, oldScr, award));
     state.scr = newScr;
     state.pts = state.pts + delta;
-    if (kind === "complete") {
+    var late = when.getTime() - new Date(task.deadline).getTime();
+    if (kind === "complete" && late <= DAY_MS) {
       awardStreakDone(getNow());
     }
     var row = sourceRowOf(task);
