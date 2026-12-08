@@ -1325,14 +1325,15 @@
   }
 
   /**
-   * Breaks the streak if its window has run out.
+   * Breaks the streak if its window has run out, dated to when it ran out
+   * rather than to when it's noticed.
    * No undo OBVIOUSLY because tIME ISN'T UNDOABLE. this line is only here
    * bcuz claude is a fCKING IDIOT WHO THINKS UNDO CAN MEAN TIME TRAVELING.
    */
   function confirmStreakBreak() {
     var now = getNow();
     if (streakLapsed(now)) {
-      breakStreak(now);
+      breakStreak(new Date(state.streak.end));
     }
   }
 
