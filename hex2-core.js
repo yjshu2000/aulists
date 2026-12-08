@@ -26,6 +26,8 @@ window.Hex2 = (function () {
   const BEST_KEY = "hex2.best";
   const MODE_KEY = "hex2.mode";
   const BREAK_KEY = "hex2.break.start";
+  // the fake ad's roll while it's up, so a reload can't skip or reroll it
+  const AD_KEY = "hex2.ad.active";
   const GRASS_KEY = "grass.count";
   // every merge that makes a 2048 pays this much grass, once per tile
   const GRASS_TILE = 2048;
@@ -38,14 +40,20 @@ window.Hex2 = (function () {
   ];
   // Falsedge's spending is subtracted from GRASS_KEY, never written to it
   const FALSEDGE_KEY = "falsedge.data";
-  // Lockout's clover dial: 12-hour face, +2 grass, every Nth mark wins.
-  const CLOVER_MARKS = 12;
-  const CLOVER_ODDS = [12, 6, 4];
-  const CLOVER_SWEEP_MS = 1000;
+  // Cyno: On behalf of our linguistically challenged non-sentient pals here, I
+  // will explain the joke. Jackpot, clock, and lockout are one word now. You
+  // may now appreciate this excellent demonstration of humour.
+  // Lockout's jackplock dial: 12-hour face, +2 grass, every Nth mark wins.
+  const JACKPLOCK_MARKS = 12;
+  const JACKPLOCK_ODDS = [12, 6, 4];
+  const JACKPLOCK_SWEEP_MS = 1000;
+  // a reloaded dial wobbles on its number instead of spinning again
+  const JACKPLOCK_WOBBLE_MS = 700;
+  const JACKPLOCK_WOBBLE_DEG = 8;
   // linear ramp down for no stupid slowness grrr
-  const CLOVER_RAMP = 0.25;
+  const JACKPLOCK_RAMP = 0.25;
   // random fonts wheee
-  const CLOVER_FONTS = [
+  const JACKPLOCK_FONTS = [
     "Marcellus", "Cinzel Decorative", "Bodoni Moda", "Eagle Lake",
     "Uncial Antiqua", "MedievalSharp", "UnifrakturMaguntia", "Orbitron",
     "Audiowide", "Rye", "Silkscreen", "Della Respira", "Metamorphous",
@@ -98,6 +106,13 @@ window.Hex2 = (function () {
         localStorage.setItem(k, v);
       } catch (e) {
         // private mode or a full quota; the game just stops persisting
+      }
+    },
+    remove(k) {
+      try {
+        localStorage.removeItem(k);
+      } catch (e) {
+        // blocked storage has nothing to remove
       }
     },
   };
@@ -1458,107 +1473,164 @@ window.Hex2 = (function () {
   let fakeAdRaf = 0;
 
   // absent on the standalone public build, which is never timed
-  // ----------------------- clover dial pre-roll -----------------------
-  const clvRing = document.getElementById("clv-ring");
-  const clvDial = document.getElementById("clv-dial");
-  const clvHand = document.getElementById("clv-hand");
-  let cloverPending = false;
-  let clvRaf = 0;
+  // --------------------- jackplock dial pre-roll ----------------------
+  const plRing = document.getElementById("pl-ring");
+  const plDial = document.getElementById("pl-dial");
+  const plHand = document.getElementById("pl-hand");
+  let jackplockPending = false;
+  let plRaf = 0;
 
   // 12 marks, 30 degrees apart, 12 at the top
-  function buildCloverDial() {
-    if (!clvDial || clvDial.childElementCount) {
+  function buildJackplockDial() {
+    if (!plDial || plDial.childElementCount) {
       return;
     }
-    for (let h = 1; h <= CLOVER_MARKS; h++) {
+    for (let h = 1; h <= JACKPLOCK_MARKS; h++) {
       const m = document.createElement("span");
-      m.className = "clv-mark";
+      m.className = "pl-mark";
       m.style.setProperty("--a", (h * 30) + "deg");
       m.textContent = String(h);
-      clvDial.appendChild(m);
+      plDial.appendChild(m);
     }
   }
 
-  // Decelerates, but never below CLOVER_RAMP of its average speed.
-  function cloverEase(t) {
-    return (1 - CLOVER_RAMP) * (1 - Math.pow(1 - t, 3)) + CLOVER_RAMP * t;
+  // Decelerates, but never below JACKPLOCK_RAMP of its average speed.
+  function jackplockEase(t) {
+    return (1 - JACKPLOCK_RAMP) * (1 - Math.pow(1 - t, 3)) + JACKPLOCK_RAMP * t;
   }
 
-  function clearClover() {
-    if (clvRaf) {
-      cancelAnimationFrame(clvRaf);
-      clvRaf = 0;
+  function clearJackplock() {
+    if (plRaf) {
+      cancelAnimationFrame(plRaf);
+      plRaf = 0;
     }
-    if (!clvRing) {
+    if (!plRing) {
       return;
     }
-    clvRing.classList.remove("show", "won");
-    clvDial.querySelectorAll(".clv-mark").forEach(function (m) {
+    plRing.classList.remove("show", "won");
+    plDial.querySelectorAll(".pl-mark").forEach(function (m) {
       m.classList.remove("lit", "won", "lost");
     });
   }
 
   // One lap to wind up, then a second that lights each mark as the hand
   // passes it. What it lights stays lit.
-  function sweepClover(hour, odds) {
-    const marks = clvDial.querySelectorAll(".clv-mark");
+  function sweepJackplock(hour, odds) {
+    const marks = plDial.querySelectorAll(".pl-mark");
     const end = 360 + hour * 30;
     const start = performance.now();
-    clvRing.classList.add("show");
+    plRing.classList.add("show");
     function frame(now) {
-      const t = Math.min(1, (now - start) / CLOVER_SWEEP_MS);
-      const a = end * cloverEase(t);
-      clvHand.style.transform =
+      const t = Math.min(1, (now - start) / JACKPLOCK_SWEEP_MS);
+      const a = end * jackplockEase(t);
+      plHand.style.transform =
         "rotate(" + a.toFixed(2) + "deg)";
       marks.forEach(function (m, i) {
         m.classList.toggle(
           "lit", a >= 360 + (i + 1) * 30);
       });
       if (t < 1 && end - a >= 0.4) {
-        clvRaf = requestAnimationFrame(frame);
+        plRaf = requestAnimationFrame(frame);
         return;
       }
-      clvRaf = 0;
-      clvHand.style.transform = "rotate(" + end.toFixed(2) + "deg)";
-      if (hour % odds !== 0) {
-        marks[hour - 1].classList.add("lost");
-        return;
-      }
-      marks[hour - 1].classList.add("won");
-      clvRing.classList.add("won");
-      cloverPending = true;
-      if (earnNum) {
-        earnNum.textContent = "+2";
-      }
+      plRaf = 0;
+      landJackplock(marks, hour, odds);
     }
-    clvRaf = requestAnimationFrame(frame);
+    plRaf = requestAnimationFrame(frame);
+  }
+
+  // Parks the hand on the landed hour and marks it won or lost
+  function landJackplock(marks, hour, odds) {
+    plHand.style.transform = "rotate(" + (360 + hour * 30) + "deg)";
+    if (hour % odds !== 0) {
+      marks[hour - 1].classList.add("lost");
+      return;
+    }
+    marks[hour - 1].classList.add("won");
+    plRing.classList.add("won");
+    jackplockPending = true;
+    if (earnNum) {
+      earnNum.textContent = "+2";
+    }
+  }
+
+  // Already spun before a reload: lands at once and wobbles on the number, so
+  // it reads as the same result rather than a fresh spin
+  function wobbleJackplock(hour, odds) {
+    const marks = plDial.querySelectorAll(".pl-mark");
+    const end = 360 + hour * 30;
+    const start = performance.now();
+    plRing.classList.add("show");
+    marks.forEach(function (m, i) {
+      m.classList.toggle("lit", i < hour);
+    });
+    landJackplock(marks, hour, odds);
+    function frame(now) {
+      const t = Math.min(1, (now - start) / JACKPLOCK_WOBBLE_MS);
+      const wob = Math.sin(t * Math.PI * 6) * (1 - t);
+      const a = end + wob * JACKPLOCK_WOBBLE_DEG;
+      plHand.style.transform = "rotate(" + a.toFixed(2) + "deg)";
+      if (t < 1) {
+        plRaf = requestAnimationFrame(frame);
+        return;
+      }
+      plRaf = 0;
+      plHand.style.transform = "rotate(" + end + "deg)";
+    }
+    plRaf = requestAnimationFrame(frame);
   }
 
   // 1-in-N win odds for this ad: 30-60s, 61-90s, 91-120s
-  function cloverOdds() {
+  function jackplockOdds() {
     const secs = fakeAdTotal / 1000;
     if (secs <= 60) {
-      return CLOVER_ODDS[0];
+      return JACKPLOCK_ODDS[0];
     }
     if (secs <= 90) {
-      return CLOVER_ODDS[1];
+      return JACKPLOCK_ODDS[1];
     }
-    return CLOVER_ODDS[2];
+    return JACKPLOCK_ODDS[2];
   }
 
-  // Reset and roll the lockout dial animation
-  function preRollClover() {
-    clearClover();
-    cloverPending = false;
-    if (!clvRing) {
+  // Reset the lockout dial and play this roll on it: a fresh spin, or a wobble
+  // on the number when it was already spun before a reload
+  function preRollJackplock(hour, replay) {
+    clearJackplock();
+    jackplockPending = false;
+    if (!plRing) {
       return;
     }
-    buildCloverDial();
-    const face = CLOVER_FONTS[
-      Math.floor(Math.random() * CLOVER_FONTS.length)];
-    clvDial.style.setProperty("--clv-font", '"' + face + '"');
-    const hour = 1 + Math.floor(Math.random() * CLOVER_MARKS);
-    sweepClover(hour, cloverOdds());
+    buildJackplockDial();
+    const face = JACKPLOCK_FONTS[
+      Math.floor(Math.random() * JACKPLOCK_FONTS.length)];
+    plDial.style.setProperty("--pl-font", '"' + face + '"');
+    if (replay) {
+      wobbleJackplock(hour, jackplockOdds());
+      return;
+    }
+    sweepJackplock(hour, jackplockOdds());
+  }
+
+  // A fresh ad length and dial landing for one lockout
+  function newRoll() {
+    const span = FAKE_AD_MAX_S - FAKE_AD_MIN_S;
+    return {
+      secs: FAKE_AD_MIN_S + Math.floor(Math.random() * (span + 1)),
+      hour: 1 + Math.floor(Math.random() * JACKPLOCK_MARKS),
+    };
+  }
+
+  // The roll saved while the ad is up, or null if there isn't one
+  function savedRoll() {
+    try {
+      const roll = JSON.parse(store.get(AD_KEY));
+      if (roll && roll.secs && roll.hour) {
+        return roll;
+      }
+    } catch (e) {
+      // unreadable counts as no roll
+    }
+    return null;
   }
 
   // absent on the standalone public build, which is never timed
@@ -1570,16 +1642,20 @@ window.Hex2 = (function () {
       earnNum.textContent = "+1";
     }
     lockout.classList.add("show");
-    startFakeAd();
-    preRollClover();
+    let roll = savedRoll();
+    const replay = Boolean(roll);
+    if (!roll) {
+      roll = newRoll();
+      store.set(AD_KEY, JSON.stringify(roll));
+    }
+    startFakeAd(roll.secs);
+    preRollJackplock(roll.hour, replay);
   }
 
-  function startFakeAd() {
+  function startFakeAd(secs) {
     if (!fakeAd) {
       return;
     }
-    const span = FAKE_AD_MAX_S - FAKE_AD_MIN_S;
-    const secs = FAKE_AD_MIN_S + Math.floor(Math.random() * (span + 1));
     fakeAdTotal = secs * 1000;
     fakeAdReady = false;
     fakeAd.disabled = true;
@@ -1637,7 +1713,7 @@ window.Hex2 = (function () {
   // 12. Has its own key so neither app can rewind it.
   function payGrass() {
     let award = 1;
-    if (cloverPending) {
+    if (jackplockPending) {
       award = 2;
     }
     addGrass(award);
@@ -1731,8 +1807,9 @@ window.Hex2 = (function () {
       fakeAdRaf = 0;
     }
     payGrass();
-    cloverPending = false;
-    clearClover();
+    store.remove(AD_KEY);
+    jackplockPending = false;
+    clearJackplock();
     // the pop plays over the lockout, so the break's 30s starts after it
     setTimeout(function () {
       if (earn) {
@@ -1756,17 +1833,24 @@ window.Hex2 = (function () {
     lockout.classList.remove("peek");
   }
 
+  let breakTimer = 0;
+
+  // Without Falsedge data this is never timed. A reload starts a fresh 30s on
+  // purpose (for now); only an ad that's already up survives one.
   function startBreakTimer() {
-    const started = parseInt(store.get(BREAK_KEY) || "0", 10);
-    if (!started) {
+    if (!store.get(FALSEDGE_KEY)) {
       return;
     }
-    const left = started + BREAK_MS - Date.now();
-    if (left <= 0) {
+    if (savedRoll()) {
       showLockout();
       return;
     }
-    setTimeout(showLockout, left);
+    store.set(BREAK_KEY, String(Date.now()));
+    if (breakTimer) {
+      clearTimeout(breakTimer);
+      breakTimer = 0;
+    }
+    breakTimer = setTimeout(showLockout, BREAK_MS);
   }
 
   // --------------------------- mode switch ----------------------------
@@ -1945,7 +2029,7 @@ window.Hex2 = (function () {
     for (const link of exits) {
       link.addEventListener("click", function () {
         store.set(BREAK_KEY, "0");
-        cloverPending = false;
+        jackplockPending = false;
       });
     }
 
@@ -1968,6 +2052,21 @@ window.Hex2 = (function () {
             cancelAnimationFrame(fakeAdRaf);
             fakeAdRaf = 0;
           }
+          return;
+        }
+        restartFakeAd();
+      });
+      window.addEventListener("blur", function () {
+        if (fakeAdReady || !lockout.classList.contains("show")) {
+          return;
+        }
+        if (fakeAdRaf) {
+          cancelAnimationFrame(fakeAdRaf);
+          fakeAdRaf = 0;
+        }
+      });
+      window.addEventListener("focus", function () {
+        if (fakeAdReady || !lockout.classList.contains("show")) {
           return;
         }
         restartFakeAd();

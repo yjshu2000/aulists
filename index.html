@@ -31,6 +31,7 @@
 document.getElementById("hexLink").addEventListener("click", function () {
   try {
     localStorage.setItem("hex2.break.start", String(Date.now()));
+    localStorage.removeItem("hex2.ad.active");
   } catch (e) {
     // storage blocked; the break just runs untimed
   }

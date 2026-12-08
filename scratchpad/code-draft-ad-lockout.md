@@ -1,8 +1,8 @@
 # Code draft: ad lockout persistence + clover → jackplock rename
 
-Last updated: 2026-11-22 22:05
+Last updated: 2026-12-08 17:58
 
-Redrafted against current code (v2.27.2). The 09-30 version was never applied; its spec carries over, its line numbers didn't.
+Redrafted against v2.27.2; rechecked 12-08 against v2.30.2 (hex files unchanged since, every block still matches). The 09-30 version was never applied; its spec carries over, its line numbers didn't.
 
 1. **Ad lockout persistence** (Blocks 1–2, 4–9). While the fake ad is up, its roll (ad length + where the dial lands) is saved in `hex2.ad.active`. A reload or direct visit brings back the same ad and the same landing, so nothing can be rerolled. The break timer is gated on Falsedge data existing, so typing the URL no longer skips it. Falsedge's "Go to Hex 2^" button clears any saved ad. Clicking off the window on desktop pauses/resets the ad, same as switching tabs already does.
 2. **Jackplock** (Block 3 + Block 10). Cyno's comment, then a rename script, run **last** so every block above can quote the file as it stands now (clover names). The script also renames the clover names those blocks introduce.
@@ -455,7 +455,7 @@ Afterwards: grep for any leftover `clover`/`clv` (expect none) and re-check JS l
 
 ### Block 11: changelog
 
-increment: +0.1 (v2.27.2 → v2.28)
+increment: +0.1 (v2.30.2 → v2.31)
 
 - Hex 2^: the fake ad is harder to dodge. While it's up, it survives reloads and direct visits with the same length and the same dial result, so reloading can't reroll either one. A reloaded dial wobbles on its number instead of spinning again.
 - The break timer runs whenever you have Falsedge data, however you got to the game. Going to Hex 2^ from Falsedge always starts a fresh break.

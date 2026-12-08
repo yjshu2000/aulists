@@ -450,7 +450,7 @@
   }
   .lockout.peek .fake-ad,
   .lockout.peek .earn,
-  .lockout.peek .clv-ring,
+  .lockout.peek .pl-ring,
   .lockout.peek .lockout-card .hexbtn {
     opacity: 0.25;
   }
@@ -588,40 +588,40 @@
   }
 
   /* ----------------------------- dial clock ----------------------------- */
-  .clv-ring {
-    --clv-d: 320px;
+  .pl-ring {
+    --pl-d: 320px;
     position: absolute;
     left: 50%;
     top: 50%;
-    width: var(--clv-d);
-    height: var(--clv-d);
-    margin-left: calc(var(--clv-d) / -2);
-    margin-top: calc(var(--clv-d) / -2);
+    width: var(--pl-d);
+    height: var(--pl-d);
+    margin-left: calc(var(--pl-d) / -2);
+    margin-top: calc(var(--pl-d) / -2);
     display: none;
     /* never eats a tap: both lockout buttons are live from the first frame */
     pointer-events: none;
   }
-  .clv-ring.show {
+  .pl-ring.show {
     display: block;
   }
-  .clv-face {
+  .pl-face {
     position: absolute;
     inset: 0;
     border-radius: 50%;
     border: 1px solid color-mix(in srgb, var(--hex-green) 20%, transparent);
   }
-  .clv-ring.won .clv-face {
+  .pl-ring.won .pl-face {
     box-shadow:
       0 0 6px var(--hex-green),
       0 0 22px color-mix(in srgb, var(--hex-green) 90%, transparent);
   }
-  .clv-dial {
+  .pl-dial {
     position: absolute;
     inset: 0;
   }
   /* Each mark is centred, pushed out along the radius by its own angle,
      then counter-rotated so the numeral stays upright */
-  .clv-mark {
+  .pl-mark {
     position: absolute;
     left: 50%;
     top: 50%;
@@ -631,7 +631,7 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    font-family: var(--clv-font), serif;
+    font-family: var(--pl-font), serif;
     font-size: 16px;
     font-weight: 600;
     line-height: 1;
@@ -641,25 +641,25 @@
       translateY(-140px)
       rotate(calc(var(--a) * -1));
   }
-  .clv-mark.lit {
+  .pl-mark.lit {
     color: var(--hex-green);
     text-shadow: 0 0 12px color-mix(in srgb, var(--hex-green) 70%, transparent);
   }
   /* landed on 12 */
-  .clv-mark.won {
+  .pl-mark.won {
     color: #e8fced;
     text-shadow:
       0 0 6px var(--hex-green),
       0 0 22px color-mix(in srgb, var(--hex-green) 90%, transparent);
   }
   /* landed on anything else */
-  .clv-mark.lost {
+  .pl-mark.lost {
     color: var(--c-red, #f44b47);
     text-shadow:
       0 0 8px color-mix(in srgb, #f44b47 70%, transparent),
       0 0 20px color-mix(in srgb, #f44b47 45%, transparent);
   }
-  .clv-hand {
+  .pl-hand {
     position: absolute;
     left: 50%;
     top: 50%;
@@ -675,7 +675,7 @@
       color-mix(in srgb, var(--hex-green) 10%, transparent),
       var(--hex-green));
   }
-  .clv-hub {
+  .pl-hub {
     position: absolute;
     left: 50%;
     top: 50%;
