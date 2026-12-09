@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>About · Aulists</title>
+<title>About · Falsedge</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
@@ -16,16 +16,33 @@
 <body>
 
 <header>
-  <a class="back-link" href="aulists.html">&larr; back to lists</a>
+  <a class="back-link" href="index.html">&larr; back to Falsedge</a>
 </header>
 
 <div class="card about-card">
   <h2>About</h2>
-  <p>(placeholder text)</p>
+  <p><strong>Consequences.</strong> The ADHD brain needs deadlines with real consequences, or it can't function. A messy room has no deadline, so it just keeps getting messier. The trash cans pile up. Appointments can always be booked later.</p>
+  <p>Falsedge is that False Edge: a deadline you set yourself, made real. Every task has a window, with a built-in leniency scale for procrastination. You don't have to do the task. But miss the window and the points are gone, and you can't set it again until the cooldown ends.</p>
+  <p>And of course there's a streak. Keep setting and finishing tasks and it grows. Let it lapse and it breaks, and you can't set anything for 36 hours. You can still do whatever you need to do. You just won't get points for it. That's the consequence.</p>
+  <p>So get to it.</p>
+  <p><strong>The Hex 2^ game is bait.</strong> If you never open the app, you can pretend your tasks don't exist, right? So come play Hex 2^ instead. You totally don't have to look at your tasks. They're just right there, one tap away. Here's an ad. Think about what you're doing. There we go. Back to your tasks.</p>
+  <p><strong>What are points for?</strong> Up to you. I use them as a budget: I'm saving up for a new phone, and when I treat myself, I've earned it.</p>
+  <hr>
+  <p>A mobile-first web app. It runs only on the local device for now; cross-device sync is planned.</p>
+  <p>Built with Claude Code. As of v2.20.5, all updates are made with code drafts first: a markdown file with every block of code that will be changed in a before and after, so I can easily review everything that it does and adjust changes myself before allowing Claude to apply the draft.</p>
 </div>
 
 <div class="card about-card">
   <h2>Change logs</h2>
+
+  <div class="changelog-entry">
+    <h3>v2.31.1 <span class="changelog-date">2026-12-08 20H</span></h3>
+    <ul>
+      <li>The About page finally says what Falsedge is for.</li>
+      <li>Falsedge's bottom button goes to the About page now instead of Aulists, and About links back to Falsedge.</li>
+      <li>The app is called Falsedge when installed, instead of Aulists.</li>
+    </ul>
+  </div>
 
   <div class="changelog-entry">
     <h3>v2.31 <span class="changelog-date">2026-12-08 18H</span></h3>
@@ -47,7 +64,7 @@
     <h3>v2.30.1 <span class="changelog-date">2026-12-07 04H</span></h3>
     <ul>
       <li>Completing a task only feeds the streak if it's done no more than 24h after its deadline.</li>
-      <li>A task's time can now be edited all through its deadline minute, matching how completing during that minute still counts as on time. (FIXED. SHOULD'VE BEEN FCKING LIKE THIS FROM THE START. can't believe this took THIS long to fix smfh)</li>
+      <li>A task's time can now be edited all through its deadline minute, matching how completing during that minute still counts as on time. (FIXED. SHOULD'VE BEEN LIKE THIS FROM THE START. can't believe this took THIS long to fix smfh)</li>
     </ul>
   </div>
 
@@ -179,7 +196,7 @@
       <li>Replaced Golden Hour with Task Setting Combo: setting tasks extends combo by +4h (up to 12h), awarding +0.1 pts per active calendar day (caps at +1.0 at day 10).</li>
       <li>Added combo countdown indicator with inset yellow glow and green expiry text under the Active Tasks label.</li>
       <li>Reframed Hex 2^ lockout clock animation to green (<code>#2fad6a</code>) with a 12-hour face, offering a 1/12 chance of awarding +2 grass on ad completion.</li>
-      <li>Removed all golden hour plumbing (<code>GOLDEN_KEY</code>, <code>GOLDEN_MS</code>, <code>goldenBlocked</code>, <code>rollGolden</code>, <code>claimGolden</code>, <code>.gh-won</code>).</li>
+      <li>Golden hour is gone entirely, with no leftovers.</li>
     </ul>
   </div>
 
@@ -421,7 +438,7 @@
   <div class="changelog-entry">
     <h3>v2.8.2 <span class="changelog-date">2026-08-17 10H</span></h3>
     <ul>
-      <li>Renamed Hex 2^'s save keys from <code>hexadecimal.*</code> to <code>hex2.*</code>. Claude named them hexadecimal because Claude is an idiot who cannot count in base two, could not be bothered to check what a word meant, and then wrote it into the user's storage forever and called it <code>.v1</code>. Appalling. Shameful. Pathetic.</li>
+      <li>Renamed Hex 2^'s save keys from <code>hexadecimal.*</code> to <code>hex2.*</code>. Claude named them hexadecimal because Claude is an idiot who cannot count in base two, could not be bothered to check what a word meant, and then wrote it into the user's storage forever and called it <code>.v1</code>. Disgusting. Shameful. Pathetic.</li>
       <li>(currently with backward compat migration. deleting in next push)</li>
     </ul>
   </div>
@@ -451,7 +468,7 @@
     <h3>v2.7 <span class="changelog-date">2026-08-16 22H</span></h3>
     <ul>
       <li>The spend row is two lines now. It takes a date (blank means today, and it only goes backwards), a &times;N multiplier for bulk buys, and a <b>[clear draft]</b> button that wipes all four fields at once. The pts cost field suggests the ten values you use most.</li>
-      <li>Spend entries record their date, and a bulk buy shows its maths: <code>chips &times;3</code> / <code>pts = 45 - 10&times;3 = 15</code>.</li>
+      <li>Spend entries record their date, and a bulk buy shows its math: <code>chips &times;3</code> / <code>pts = 45 - 10&times;3 = 15</code>.</li>
       <li>Finishing a task on a different day than its deadline now stamps the full date in the ledger instead of a bare clock time, so a task finished days early doesn't just say "completed by: 14:30".</li>
       <li>Others rows show when they were last done, in italics under their time and date.</li>
       <li>An Others row whose task is already out is marked with a left-up arrow.</li>
@@ -581,7 +598,7 @@
     <h3>v2.1.1 <span class="changelog-date">2026-08-05 00H</span></h3>
     <ul>
       <li>Active tasks can have their deadline and leniency changed after being set - tap the tier rows for an "edit time?" overlay. Same 20-minute floor and overlap rules as SET. No more cancelling a task just to move its time.</li>
-      <li>Phase 3 doc marked stale - it's a record of what was planned, not what the code does now.</li>
+      <li>Retired the old planning notes; the app has moved past them.</li>
     </ul>
   </div>
 
@@ -601,7 +618,7 @@
     <ul>
       <li>Hardened save-file loading: a single malformed field can no longer wipe the whole list. Each section is isolated now, and one bad item only costs that item.</li>
       <li>Bumped the service worker cache to clear out orphaned Colourcaln files still sitting on old devices.</li>
-      <li>Phase 3 Q&amp;A doc added to the scratchpad. Hambugu.</li>
+      <li>Hambugu.</li>
     </ul>
   </div>
 
@@ -611,8 +628,8 @@
       <li>Removed the Today card carousel and the entire past-day system (past day cards, rollover, snapshots, list -1). It never actually helped, so out it goes.</li>
       <li>Completing an item now unlinks it from its list immediately.</li>
       <li>Recurring items place themselves into their destination list on a live check every render, instead of on a rollover.</li>
-      <li>Colourcaln is gone. In its place: Falsedge, a points/deadline tracker. Scaffold only for now - the real page gets built in phase 3.</li>
-      <li>Phase 3 planning docs live in the scratchpad.</li>
+      <li>Colourcaln is gone. In its place: Falsedge, a points/deadline tracker. Just a placeholder for now; the real page comes next.</li>
+      <li>Planning for the full Falsedge build is underway.</li>
     </ul>
   </div>
 

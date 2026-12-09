@@ -185,7 +185,7 @@
   }
 
   /**
-   * Builds an empty state object - the first-run baseline, and what `normalise`
+   * Builds an empty state object - the first-run baseline, and what `normalize`
    * fills in from parsed JSON.
    * @returns {Object} an empty-but-well-formed state object.
    */
@@ -224,7 +224,7 @@
     try {
       var raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return freshState();
-      return normalise(JSON.parse(raw));
+      return normalize(JSON.parse(raw));
     } catch (e) { return freshState(); }
   }
 
@@ -234,7 +234,7 @@
    * @param {Object} obj - parsed JSON, untrusted.
    * @returns {Object} a complete, safe-to-use state object.
    */
-  function normalise(obj) {
+  function normalize(obj) {
     var s = freshState();
     if (obj && typeof obj === "object") {
       var validIds = {};
@@ -1996,7 +1996,7 @@
     )) return;
     try {
       pushUndo("Import");
-      state = normalise(JSON.parse(text));
+      state = normalize(JSON.parse(text));
       save();
       syncScheduleInputs();
       render();

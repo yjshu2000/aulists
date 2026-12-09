@@ -12,7 +12,12 @@
 }
 
 .about-card p {
-  color: var(--muted); font-size: 14px; line-height: 1.6; margin: 0;
+  color: var(--muted); font-size: 14px; line-height: 1.6;
+}
+.about-card hr {
+  border: none;
+  border-top: 1px solid var(--line-soft);
+  margin: 16px 0;
 }
 
 .changelog-entry {

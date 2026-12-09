@@ -1,6 +1,6 @@
 # Code draft: choice list text box on the lockout + tap grass for total
 
-Last updated: 2026-12-08 18:16
+Last updated: 2026-12-08 18:29
 
 **Text box**
 
@@ -14,7 +14,7 @@ Last updated: 2026-12-08 18:16
 
 **Tap the grass**
 
-- Tapping the grass count (the `+1 🌱`) shows your current grass total with the same pop the ✕ uses, holds it 1 second after the pop, then puts back `+1`, or `+2` if the dial hit.
+- Tapping the grass count (the `+1 🌱`) shows your current grass total with the same pop the ✕ uses (now .5s, and the ✕ waits 400ms instead of 380ms), holds it 1 second after the pop, then puts back `+1`, or `+2` if the dial hit.
 - Tapping it again while the total's up restarts the pop and the second.
 - Pressing it doesn't start a peek either.
 
@@ -80,9 +80,9 @@ With:
 
 ```js
   const BREAK_MS = 30 * 1000;
-  const EARN_POP_MS = 380;
-  // a tapped grass count shows the total through the .45s pop, then 1s more
-  const EARN_TOTAL_MS = 1450;
+  const EARN_POP_MS = 400;
+  // a tapped grass count shows the total through the .5s pop, then 1s more
+  const EARN_TOTAL_MS = 1500;
   const FAKE_AD_MIN_S = 30;
 ```
 
@@ -387,7 +387,27 @@ With:
 
 ---
 
-### Block 10: Replace [style-hex2.css lines 591-595](../style-hex2.css#L591-L595)
+### Block 10: Replace [style-hex2.css lines 534-536](../style-hex2.css#L534-L536)
+
+The pop goes from .45s to .5s (and the ✕'s wait from 380ms to 400ms, in Block 3).
+
+```css
+  .earn.pop {
+    animation: earnpop .45s cubic-bezier(.2, 1.4, .4, 1);
+  }
+```
+
+With:
+
+```css
+  .earn.pop {
+    animation: earnpop .5s cubic-bezier(.2, 1.4, .4, 1);
+  }
+```
+
+---
+
+### Block 11: Replace [style-hex2.css lines 591-595](../style-hex2.css#L591-L595)
 
 ```css
   .pl-ring {
@@ -408,7 +428,7 @@ With:
 
 ---
 
-### Block 11: changelog
+### Block 12: changelog
 
 increment: +0.1 (v2.31 → v2.32)
 

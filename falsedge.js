@@ -380,7 +380,7 @@
   // -------------------------------- storage ----------------------------------
   /**
    * Builds a brand-new, empty state object - the baseline used on first run,
-   * and the starting point `normalise` fills in from parsed JSON.
+   * and the starting point `normalize` fills in from parsed JSON.
    *
    * A few things about the shape that the fields themselves don't record:
    *
@@ -451,7 +451,7 @@
    * @param {*} raw - whatever `JSON.parse` produced.
    * @returns {Object} a fully-formed state object.
    */
-  function normalise(raw) {
+  function normalize(raw) {
     var s = freshState();
     if (!raw || typeof raw !== "object") {
       return s;
@@ -529,7 +529,7 @@
     try {
       var raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return freshState();
-      return normalise(JSON.parse(raw));
+      return normalize(JSON.parse(raw));
     } catch (e) {
       return freshState();
     }
