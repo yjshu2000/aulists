@@ -28,6 +28,9 @@ window.Hex2 = (function () {
   const BREAK_KEY = "hex2.break.start";
   // the fake ad's roll while it's up, so a reload can't skip or reroll it
   const AD_KEY = "hex2.ad.active";
+  // the lockout's choice list, and whether its text box was left open
+  const CHOICES_KEY = "hex2.choices";
+  const CHOICES_OPEN_KEY = "hex2.choices.open";
   const GRASS_KEY = "grass.count";
   // every merge that makes a 2048 pays this much grass, once per tile
   const GRASS_TILE = 2048;
@@ -45,6 +48,7 @@ window.Hex2 = (function () {
   // may now appreciate this excellent demonstration of humour.
   // Lockout's jackplock dial: 12-hour face, +2 grass, every Nth mark wins.
   const JACKPLOCK_MARKS = 12;
+  const JACKPLOCK_DEG = 360 / JACKPLOCK_MARKS;
   const JACKPLOCK_ODDS = [12, 6, 4];
   const JACKPLOCK_SWEEP_MS = 1000;
   // a reloaded dial wobbles on its number instead of spinning again
@@ -71,7 +75,13 @@ window.Hex2 = (function () {
   const OUTLINE_R = 0.1;     // gap off the board, as a share of a cell
   const OUTLINE_W = 0.1;    // stroke width, also as a share of a cell
   const BREAK_MS = 30 * 1000;
-  const EARN_POP_MS = 380;
+  // the grass count's pop, which the CSS reads from --earn-pop; the ✕ closes
+  // the lockout this far into it
+  const EARN_ANIM_MS = 500;
+  const EARN_POP_MS = 400;
+  // a tapped grass count shows the total through the pop, then 1s more
+  const EARN_TOTAL_MS = EARN_ANIM_MS + 1000;
+  const HEX_TOAST_MS = 3200;
   const FAKE_AD_MIN_S = 30;
   const FAKE_AD_MAX_S = 120;
   const SWIPE_MIN = 22;      // px of travel before a drag counts as a swipe
@@ -1467,6 +1477,12 @@ window.Hex2 = (function () {
   const fakeAdLabel = document.getElementById("fake-ad-label");
   const earn = document.getElementById("earn");
   const earnNum = document.getElementById("earnNum");
+  let earnTotalTimer = 0;
+  const choiceToggle = document.getElementById("choice-toggle");
+  const choiceWrap = document.getElementById("choice-wrap");
+  const choiceBox = document.getElementById("choice-box");
+  const choiceCount = document.getElementById("choice-count");
+  const choiceCut = document.getElementById("choice-cut");
   let fakeAdTotal = 0;
   let fakeAdEnd = 0;
   let fakeAdReady = false;
@@ -1488,7 +1504,7 @@ window.Hex2 = (function () {
     for (let h = 1; h <= JACKPLOCK_MARKS; h++) {
       const m = document.createElement("span");
       m.className = "pl-mark";
-      m.style.setProperty("--a", (h * 30) + "deg");
+      m.style.setProperty("--a", (h * JACKPLOCK_DEG) + "deg");
       m.textContent = String(h);
       plDial.appendChild(m);
     }
@@ -1517,7 +1533,7 @@ window.Hex2 = (function () {
   // passes it. What it lights stays lit.
   function sweepJackplock(hour, odds) {
     const marks = plDial.querySelectorAll(".pl-mark");
-    const end = 360 + hour * 30;
+    const end = 360 + hour * JACKPLOCK_DEG;
     const start = performance.now();
     plRing.classList.add("show");
     function frame(now) {
@@ -1527,7 +1543,7 @@ window.Hex2 = (function () {
         "rotate(" + a.toFixed(2) + "deg)";
       marks.forEach(function (m, i) {
         m.classList.toggle(
-          "lit", a >= 360 + (i + 1) * 30);
+          "lit", a >= 360 + (i + 1) * JACKPLOCK_DEG);
       });
       if (t < 1 && end - a >= 0.4) {
         plRaf = requestAnimationFrame(frame);
@@ -1541,7 +1557,8 @@ window.Hex2 = (function () {
 
   // Parks the hand on the landed hour and marks it won or lost
   function landJackplock(marks, hour, odds) {
-    plHand.style.transform = "rotate(" + (360 + hour * 30) + "deg)";
+    plHand.style.transform =
+      "rotate(" + (360 + hour * JACKPLOCK_DEG) + "deg)";
     if (hour % odds !== 0) {
       marks[hour - 1].classList.add("lost");
       return;
@@ -1558,7 +1575,7 @@ window.Hex2 = (function () {
   // it reads as the same result rather than a fresh spin
   function wobbleJackplock(hour, odds) {
     const marks = plDial.querySelectorAll(".pl-mark");
-    const end = 360 + hour * 30;
+    const end = 360 + hour * JACKPLOCK_DEG;
     const start = performance.now();
     plRing.classList.add("show");
     marks.forEach(function (m, i) {
@@ -1720,11 +1737,72 @@ window.Hex2 = (function () {
     if (!earn) {
       return;
     }
-    earnNum.textContent = String(grassBalance());
+    popEarn(String(grassBalance()));
+  }
+
+  // Swaps the grass count's number and replays its pop
+  function popEarn(text) {
+    clearTimeout(earnTotalTimer);
+    earnNum.textContent = text;
     earn.classList.remove("pop");
-    // reflow, so a second payout restarts the animation instead of ignoring it
+    // reflow, so a second pop restarts the animation instead of ignoring it
     void earn.offsetWidth;
     earn.classList.add("pop");
+  }
+
+  // A tap on the grass count shows the current total for a moment, then puts
+  // back the +1 or +2 this ad is worth
+  function showGrassTotal() {
+    popEarn(String(grassBalance()));
+    earnTotalTimer = setTimeout(function () {
+      let back = "+1";
+      if (jackplockPending) {
+        back = "+2";
+      }
+      earnNum.textContent = back;
+    }, EARN_TOTAL_MS);
+  }
+
+  // Non-blank lines in the choice list, so the dial's 1-12 can pick one
+  function updateChoiceCount() {
+    const lines = choiceBox.value.split("\n").filter(function (l) {
+      return l.trim() !== "";
+    });
+    choiceCount.textContent = "lines: " + lines.length;
+  }
+
+  // Opens or closes the choice list's text box and remembers which
+  function setChoiceOpen(open) {
+    choiceWrap.classList.toggle("open", open);
+    if (open) {
+      choiceToggle.textContent = "close text box";
+      store.set(CHOICES_OPEN_KEY, "1");
+      return;
+    }
+    choiceToggle.textContent = "open text box";
+    store.remove(CHOICES_OPEN_KEY);
+  }
+
+  // Copies the list to the clipboard and empties the box, but only once the
+  // copy has worked, so a blocked clipboard can't eat the list
+  function cutChoices() {
+    const text = choiceBox.value;
+    if (text.trim() === "") {
+      hexToast("nothing to cut");
+      return;
+    }
+    if (!navigator.clipboard) {
+      hexToast("couldn't copy - text kept");
+      return;
+    }
+    navigator.clipboard.writeText(text).then(function () {
+      choiceBox.value = "";
+      store.remove(CHOICES_KEY);
+      updateChoiceCount();
+      hexToast("cut");
+    }, function () {
+      hexToast("couldn't copy - text kept");
+    });
   }
 
   // Floats "+2 [grass]" up off a tile that just reached 2048. The board is one
@@ -1758,7 +1836,7 @@ window.Hex2 = (function () {
     clearTimeout(hexToastTimer);
     hexToastTimer = setTimeout(function () {
       hexToastEl.classList.remove("show");
-    }, 3200);
+    }, HEX_TOAST_MS);
   }
 
   // One-off: pays for the 2048s already on every saved board, counting a bigger
@@ -1823,7 +1901,9 @@ window.Hex2 = (function () {
 
   // peekable
   function startPeek(e) {
-    if (e.target.closest(".fake-ad, .lockout-card .hexbtn")) {
+    // the grass count and the choice list are controls, not places to peek
+    if (e.target.closest(
+      ".fake-ad, .lockout-card .hexbtn, .earn, .choice-wrap")) {
       return;
     }
     lockout.classList.add("peek");
@@ -2039,6 +2119,19 @@ window.Hex2 = (function () {
       lockout.addEventListener("pointercancel", endPeek);
       // a finger dragged off-screen would otherwise leave the board visible
       lockout.addEventListener("pointerleave", endPeek);
+      earn.style.setProperty("--earn-pop", EARN_ANIM_MS + "ms");
+      earn.addEventListener("click", showGrassTotal);
+      choiceBox.value = store.get(CHOICES_KEY) || "";
+      updateChoiceCount();
+      setChoiceOpen(store.get(CHOICES_OPEN_KEY) === "1");
+      choiceToggle.addEventListener("click", function () {
+        setChoiceOpen(!choiceWrap.classList.contains("open"));
+      });
+      choiceBox.addEventListener("input", function () {
+        store.set(CHOICES_KEY, choiceBox.value);
+        updateChoiceCount();
+      });
+      choiceCut.addEventListener("click", cutChoices);
     }
 
     if (fakeAd) {

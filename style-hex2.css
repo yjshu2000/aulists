@@ -429,6 +429,10 @@
   /* Covers the whole viewport, not just the board - the point is that the
      only things left to touch are the two ways out. */
   .lockout {
+    /* the dial's centre and size, shared with the buttons on its face and the
+       text box under it */
+    --pl-top: 40%;
+    --pl-d: 320px;
     position: fixed;
     inset: 0;
     z-index: 100;
@@ -451,10 +455,16 @@
   .lockout.peek .fake-ad,
   .lockout.peek .earn,
   .lockout.peek .pl-ring,
-  .lockout.peek .lockout-card .hexbtn {
+  .lockout.peek .lockout-card .hexbtn,
+  .lockout.peek .choice-wrap {
     opacity: 0.25;
   }
+  /* sits on the dial's face, wherever the dial is */
   .lockout-card {
+    position: absolute;
+    left: 50%;
+    top: var(--pl-top);
+    transform: translate(-50%, -50%);
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -465,6 +475,45 @@
   .lockout .hexbtn {
     min-width: 180px;
     min-height: 46px;
+  }
+  /* the choice list, just under the dial; the dial's 1-12 picks a line */
+  .choice-wrap {
+    position: absolute;
+    left: 50%;
+    top: calc(var(--pl-top) + var(--pl-d) / 2 + 60px);
+    transform: translateX(-50%);
+    width: min(320px, calc(100% - 32px));
+    display: none;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .choice-wrap.open {
+    display: flex;
+  }
+  /* form controls do not inherit the page font, hence font-family */
+  .choice-box {
+    width: 100%;
+    resize: none;
+    background: var(--hex-panel);
+    border: 1px solid var(--hex-line);
+    border-radius: 12px;
+    padding: 10px 12px;
+    color: var(--hex-ink);
+    font-family: inherit;
+    font-size: 14px;
+  }
+  .choice-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .choice-count {
+    color: var(--hex-ink-dim);
+    font-size: 13px;
+  }
+  .lockout .choice-bar .hexbtn {
+    min-width: 0;
+    min-height: 36px;
   }
   /* the close button an ad would give you, in the corner an ad would put it */
   .fake-ad {
@@ -532,7 +581,7 @@
     height: 36px;
   }
   .earn.pop {
-    animation: earnpop .45s cubic-bezier(.2, 1.4, .4, 1);
+    animation: earnpop var(--earn-pop) cubic-bezier(.2, 1.4, .4, 1);
   }
   @keyframes earnpop {
     0% { transform: scale(1); }
@@ -589,10 +638,9 @@
 
   /* ----------------------------- dial clock ----------------------------- */
   .pl-ring {
-    --pl-d: 320px;
     position: absolute;
     left: 50%;
-    top: 50%;
+    top: var(--pl-top);
     width: var(--pl-d);
     height: var(--pl-d);
     margin-left: calc(var(--pl-d) / -2);

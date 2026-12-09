@@ -37,14 +37,16 @@ document.getElementById("hexLink").addEventListener("click", function () {
   }
 });
 
-// 10s initial block on the button on page loads
-// Must match the 10s keyframes in style-falsedge.css.
+// 10s initial block on the button on page loads. The three cooling animations
+// in style-falsedge.css read their length from --hex-cool, set here.
 (function () {
+  var HEX_COOL_MS = 10000;
   var link = document.getElementById("hexLink");
+  link.style.setProperty("--hex-cool", HEX_COOL_MS + "ms");
   link.classList.add("cooling");
   setTimeout(function () {
     link.classList.remove("cooling");
-  }, 10000);
+  }, HEX_COOL_MS);
 })();
 </script>
 

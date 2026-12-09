@@ -9,6 +9,10 @@
   var UNDO_BYTE_BUDGET = 2 * 1024 * 1024;
   var EXPORT_LIMIT = 2000;
   var COPY_WINDOW_MS = 10 * 60 * 1000;
+  // how long a toast, plain or red, stays up
+  var TOAST_MS = 2200;
+  // undo and redo both grey out this long after either is tapped
+  var PILL_COOLDOWN_MS = 500;
   var DAY_MS = 24 * 60 * 60 * 1000;
   var WEEK_MS = 7 * DAY_MS;
   // cancelling a task locks the row it came from out this long, picked by which
@@ -1351,7 +1355,7 @@
     if (redToastTimer) clearTimeout(redToastTimer);
     redToastTimer = setTimeout(function () {
       redToastEl.classList.remove("show");
-    }, 2200);
+    }, TOAST_MS);
   }
 
   /**
@@ -2511,6 +2515,8 @@
     var THRESH = 80;
     var DEADZONE = 10;
     var BIAS = 1.5;
+    // after a swipe, a tap landing on a button is swallowed for this long
+    var SWALLOW_MS = 350;
     var origBg = "";
     node.addEventListener("touchstart", function (e) {
       if (e.touches.length !== 1) return;
@@ -2567,7 +2573,7 @@
         btn.addEventListener("click", swallow, true);
         setTimeout(function () {
           btn.removeEventListener("click", swallow, true);
-        }, 350);
+        }, SWALLOW_MS);
       }
       var swipeDir = "right";
       if (dx < 0) {
@@ -3850,7 +3856,7 @@
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(function () {
       toastEl.classList.remove("show");
-    }, 2200);
+    }, TOAST_MS);
   }
 
   // ----------------------------------- boot ----------------------------------
@@ -3882,7 +3888,7 @@
       setTimeout(function () {
         undoBtn.classList.remove("cooldown");
         redoBtn.classList.remove("cooldown");
-      }, 500);
+      }, PILL_COOLDOWN_MS);
     };
   }
 
