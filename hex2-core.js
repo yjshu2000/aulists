@@ -35,12 +35,6 @@ window.Hex2 = (function () {
   // every merge that makes a 2048 pays this much grass, once per tile
   const GRASS_TILE = 2048;
   const GRASS_PER_TILE = 2;
-  // set once the 2048s already on the boards have been paid for
-  const RETRO_KEY = "grass.retro2048";
-  const SAVE_KEYS = [
-    "hex2.base.save", "hex2.jiggly.save",
-    "hex2.challenge.save", "hex2.cascading.save"
-  ];
   // Falsedge's spending is subtracted from GRASS_KEY, never written to it
   const FALSEDGE_KEY = "falsedge.data";
   // Cyno: On behalf of our linguistically challenged non-sentient pals here, I
@@ -1839,43 +1833,6 @@ window.Hex2 = (function () {
     }, HEX_TOAST_MS);
   }
 
-  // One-off: pays for the 2048s already on every saved board, counting a bigger
-  // tile as the 2048s it was built from, and marks those tiles paid so their
-  // undo history can't pay for them again.
-  function payRetroGrass() {
-    if (store.get(RETRO_KEY)) {
-      return;
-    }
-    store.set(RETRO_KEY, "1");
-    let count = 0;
-    for (const key of SAVE_KEYS) {
-      let data = null;
-      try {
-        data = JSON.parse(store.get(key));
-      } catch (e) {
-        continue;
-      }
-      if (!data || !Array.isArray(data.tiles)) {
-        continue;
-      }
-      const paid = [];
-      for (const row of data.tiles) {
-        if (row[1] >= GRASS_TILE) {
-          count += row[1] / GRASS_TILE;
-          paid.push(row[2]);
-        }
-      }
-      data.paidTiles = paid;
-      store.set(key, JSON.stringify(data));
-    }
-    if (!count) {
-      return;
-    }
-    const award = count * GRASS_PER_TILE;
-    addGrass(award);
-    hexToast("+" + award + " grass for your 2048s 🌱");
-  }
-
   function closeFakeAd() {
     if (!fakeAdReady) {
       return;
@@ -2168,8 +2125,6 @@ window.Hex2 = (function () {
 
     computeLayout();
     updateScores();
-    // before load(), so this mode's board loads with its tiles marked paid
-    payRetroGrass();
     if (!load()) {
       spawn();
       spawn();

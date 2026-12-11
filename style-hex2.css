@@ -613,23 +613,21 @@
     20% { opacity: 1; transform: translate(-50%, -60%) scale(1.25); }
     100% { opacity: 0; transform: translate(-50%, -160%) scale(1); }
   }
-  /* one-off notices, like the retroactive 2048 payout */
   .hex-toast {
     position: fixed;
     left: 50%;
-    bottom: calc(24px + env(safe-area-inset-bottom));
+    bottom: calc(66px + env(safe-area-inset-bottom));
     z-index: 110;
     max-width: calc(100vw - 32px);
     padding: 10px 16px;
     border: 1px solid var(--hex-line);
-    border-radius: 12px;
+    border-radius: 10px;
     background: var(--hex-panel-2);
-    color: #7ed534;
-    font-size: 14px;
-    font-weight: 700;
+    color: var(--hex-accent);
+    font-size: 13px;
     opacity: 0;
     transform: translateX(-50%);
-    transition: opacity .25s;
+    transition: opacity .2s ease;
     pointer-events: none;
   }
   .hex-toast.show {
