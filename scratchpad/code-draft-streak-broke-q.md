@@ -1,6 +1,6 @@
 # Code draft: "streak broke?" — the real break time, with backdated rescues
 
-Last updated: 2026-12-11 20:27
+Last updated: 2026-12-11 20:39
 
 **How it works**
 
@@ -9,7 +9,7 @@ Last updated: 2026-12-11 20:27
 - A completion whose time is **after** the end can't extend it, but it's held (`streak.late`). If another completion later rescues the streak far enough to reach it, it counts after all, oldest first, and each can push the end further. So the order you tick tasks off in doesn't matter.
 - Once no active tasks are left (completed, cancelled, or completed too late), the break is **confirmed, dated to the real end**: lockdown from then, high score dated to that day.
 - **yea** → **yea?** → confirms the break the same way, whatever's still pending. A tap anywhere else puts it back to **yea**. It's undoable, like the manual "streak broke" button.
-- While it's "streak broke?", **setting is refused outright, bypassers included** (SET and swiping a row). The toast wording is a placeholder.
+- While it's "streak broke?", **setting is refused outright, bypassers included** (SET and swiping a row).
 - Completions still held in `late` when the break is confirmed belong to the **next** run: their score stays in `scr` instead of being banked. Points (`pts`) were already paid when they were completed, as always.
 - The empty-list "streak broke" button is unchanged.
 - **`clean up old tasks` is gone:** the original-spec rule that refused any new task while one sat 24h+ past its deadline. Leaving a task out already costs its points and keeps its row out; cancelling puts the row on cooldown.
@@ -447,7 +447,7 @@ With:
 
 ### Block 11: Replace [falsedge.js lines 2144-2146](../falsedge.js#L2144-L2146)
 
-Before the lockdown check, so no bypasser can pay past it. Toast wording is a placeholder.
+Before the lockdown check, so no bypasser can pay past it.
 
 ```js
   function submitSet() {

@@ -564,6 +564,20 @@
     clip-path: inset(0 var(--streak-clip-r, 0px) 0 0);
     pointer-events: none;
   }
+  /* "streak broke?": the question on the left, the yea button on the right */
+  .streak-pending {
+    justify-content: space-between;
+    padding-left: 8px;
+    border-color: color-mix(in srgb, var(--c-red) 50%, transparent);
+  }
+  .streak-pending .streak-text {
+    color: var(--c-red);
+  }
+  .streak-yea {
+    padding: 2px 10px;
+    min-height: 0;
+    font-size: 11px;
+  }
 
   /* the streak-break announcement: the toast, red, and centred */
   .red-toast {

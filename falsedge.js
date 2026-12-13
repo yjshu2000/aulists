@@ -513,7 +513,14 @@
     if (raw.streak && typeof raw.streak === "object" &&
       typeof raw.streak.startDay === "string" &&
       typeof raw.streak.end === "number") {
-      s.streak = { startDay: raw.streak.startDay, end: raw.streak.end };
+      s.streak = {
+        startDay: raw.streak.startDay,
+        end: raw.streak.end,
+        late: []
+      };
+      if (Array.isArray(raw.streak.late)) {
+        s.streak.late = raw.streak.late;
+      }
     }
     if (typeof raw.grassSpent === "number") {
       s.grassSpent = raw.grassSpent;
@@ -1299,20 +1306,42 @@
   }
 
   /**
-   * Breaks the streak: banks the run, zeroes `scr`, ends the streak, starts the
-   * lockdown. Pushes no undo entry because that'd be stupid.
-   * @param {Date} now - the moment it happens.
+   * Breaks the streak: banks the run, ends the streak, starts the lockdown.
+   * Completions that landed after the streak's end belong to the next run, so
+   * their score stays in `scr` instead of being banked. Pushes no undo entry
+   * because that'd be stupid.
+   * @param {Date} at - the moment it broke.
    */
-  function breakStreak(now) {
-    if (state.scr > 0) {
-      insertHighScore(state.scr, dayKey(now));
+  function breakStreak(at) {
+    var carry = 0;
+    if (state.streak) {
+      state.streak.late.forEach(function (l) {
+        carry += l.scr;
+      });
     }
-    state.scr = 0;
+    carry = roundScr(carry);
+    var run = roundScr(state.scr - carry);
+    if (run > 0) {
+      insertHighScore(run, dayKey(at));
+    }
+    state.scr = carry;
     state.streak = null;
     state.lockdownEnd =
-      new Date(now.getTime() + STREAK_LOCKDOWN_MS).toISOString();
+      new Date(at.getTime() + STREAK_LOCKDOWN_MS).toISOString();
     save();
     redToast("streak broke");
+  }
+
+  /**
+   * Whether a lapsed streak is waiting on active tasks: "streak broke?". Any of
+   * them could still be completed (backdated) in time to rescue it. Setting is
+   * refused outright until it settles, bypassers included, so every task still
+   * out was set before the end.
+   * @param {Date} now - the reference moment.
+   * @returns {boolean} true while it's undecided.
+   */
+  function streakPending(now) {
+    return streakLapsed(now) && state.activeTasks.length > 0;
   }
 
   /**
@@ -1329,16 +1358,28 @@
   }
 
   /**
-   * Breaks the streak if its window has run out, dated to when it ran out
-   * rather than to when it's noticed.
+   * Breaks the streak if its window has run out and no active task is left to
+   * rescue it, dated to when it ran out rather than to when it's noticed. While
+   * any remain it's "streak broke?" instead.
    * No undo OBVIOUSLY because tIME ISN'T UNDOABLE. this line is only here
    * bcuz claude is a fCKING IDIOT WHO THINKS UNDO CAN MEAN TIME TRAVELING.
    */
   function confirmStreakBreak() {
     var now = getNow();
-    if (streakLapsed(now)) {
+    if (streakLapsed(now) && state.activeTasks.length === 0) {
       breakStreak(new Date(state.streak.end));
     }
+  }
+
+  /**
+   * Answers "streak broke?" with yea: breaks it now, dated to when it ran out,
+   * whatever older tasks are still pending.
+   */
+  function streakYea() {
+    if (!state.streak) return;
+    pushUndo("streak broke");
+    breakStreak(new Date(state.streak.end));
+    render();
   }
 
   // its own element and timer, so an ordinary toast cannot overwrite it
@@ -1369,7 +1410,7 @@
       return;
     }
     pushUndo("streak broke");
-    breakStreak(getNow(), []);
+    breakStreak(getNow());
     render();
   }
 
@@ -1556,7 +1597,7 @@
     state.pts = state.pts + delta;
     var late = when.getTime() - new Date(task.deadline).getTime();
     if (kind === "complete" && late <= DAY_MS) {
-      awardStreakDone(getNow());
+      awardStreakDone(when, award);
     }
     var row = sourceRowOf(task);
     if (row && kind === "cancel") {
@@ -1883,28 +1924,19 @@
   }
 
   /**
-   * The two stack-level rules any new task has to clear, whichever route it
-   * arrives by: no two tasks on the same instant, and nothing new while a
-   * day-old task is still sitting unresolved. Toasts the reason on refusal.
-   * The 20-minute lead floor is deliberately not here - SET answers a stale
-   * dropdown by re-rendering, and a swipe has no dropdown to re-render.
+   * The stack-level rule any new task has to clear, whichever route it arrives
+   * by: no two tasks on the same instant. Toasts on refusal. The 20-minute lead
+   * floor is deliberately not here - SET answers a stale dropdown by
+   * re-rendering, and a swipe has no dropdown to re-render.
    * @param {Date} deadline - the proposed deadline.
-   * @param {Date} now - the reference moment.
    * @returns {boolean} true if a task may be created on that instant.
    */
-  function deadlineClear(deadline, now) {
+  function deadlineClear(deadline) {
     var clash = state.activeTasks.some(function (t) {
       return new Date(t.deadline).getTime() === deadline.getTime();
     });
     if (clash) {
       toast(hhmm(deadline) + " overlaps");
-      return false;
-    }
-    var stale = state.activeTasks.some(function (t) {
-      return now.getTime() - new Date(t.deadline).getTime() > DAY_MS;
-    });
-    if (stale) {
-      toast("clean up old tasks");
       return false;
     }
     return true;
@@ -2079,38 +2111,62 @@
     var c = state.streak;
     var award = streakShare(now, true);
     if (c && now.getTime() < c.end) {
-      state.streak = {
-        startDay: c.startDay,
-        end: Math.min(
-          c.end + STREAK_SET_STEP_MS,
-          now.getTime() + STREAK_MAX_MS)
-      };
+      c.end = Math.min(
+        c.end + STREAK_SET_STEP_MS,
+        now.getTime() + STREAK_MAX_MS);
     } else {
       state.streak = {
         startDay: dayKey(now),
-        end: now.getTime() + STREAK_SET_STEP_MS
+        end: now.getTime() + STREAK_SET_STEP_MS,
+        late: []
       };
     }
     payStreakBonus(award);
   }
 
   /**
-   * Advances a running streak window on task completion: +2h, capped at 48h
-   * left, plus the completion's share of the bonus. Never starts a streak.
+   * Feeds the streak from a completion at its own time, backdated or not. Never
+   * starts a streak. One at or before the end adds +2h to the end; one after it
+   * can't, but is held in `late` in case a rescue later moves the end past it.
    * Rides the caller's undo entry.
-   * @param {Date} now - the reference moment.
+   * @param {Date} when - the completion's time.
+   * @param {number} scr - what the completion added to `scr`.
    */
-  function awardStreakDone(now) {
+  function awardStreakDone(when, scr) {
     var c = state.streak;
-    if (!c || now.getTime() >= c.end) return;
-    var award = streakShare(now, false);
-    state.streak = {
-      startDay: c.startDay,
-      end: Math.min(
-        c.end + STREAK_DONE_STEP_MS,
-        now.getTime() + STREAK_MAX_MS)
-    };
-    payStreakBonus(award);
+    if (!c) return;
+    var t = when.getTime();
+    if (t > c.end) {
+      c.late.push({ at: t, scr: scr });
+      return;
+    }
+    extendStreakDone(t);
+    absorbLate();
+  }
+
+  /**
+   * +2h onto the streak's end from a completion at `t`, capped at 48h past it,
+   * plus the completion's share of the bonus.
+   * @param {number} t - the completion's time, in ms.
+   */
+  function extendStreakDone(t) {
+    var c = state.streak;
+    c.end = Math.min(c.end + STREAK_DONE_STEP_MS, t + STREAK_MAX_MS);
+    payStreakBonus(streakShare(new Date(t), false));
+  }
+
+  /**
+   * Counts held completions after all, oldest first, once the end has moved
+   * past them. Each one can move the end further and reach the next.
+   */
+  function absorbLate() {
+    var c = state.streak;
+    c.late.sort(function (a, b) {
+      return a.at - b.at;
+    });
+    while (c.late.length && c.late[0].at <= c.end) {
+      extendStreakDone(c.late.shift().at);
+    }
   }
 
   /**
@@ -2122,7 +2178,11 @@
   function buildStreakRow(now) {
     var c = state.streak;
     if (!c) return null;
-    // render() breaks a lapsed streak before drawing, so time is always left
+    // render() breaks a lapsed streak with nothing left to rescue it, so a
+    // lapsed one here is "streak broke?"
+    if (now.getTime() >= c.end) {
+      return buildStreakPendingRow();
+    }
     var leftMs = c.end - now.getTime();
     var h = Math.floor(leftMs / (60 * 60 * 1000));
     var m = Math.floor(
@@ -2138,12 +2198,40 @@
   }
 
   /**
+   * The "streak broke?" row, with its yea button: one tap arms it as "yea?", a
+   * second confirms, and a tap anywhere else disarms it.
+   * @returns {Element} the row.
+   */
+  function buildStreakPendingRow() {
+    var row = el("div", "streak-row streak-pending");
+    row.appendChild(el("span", "streak-text", "streak broke?"));
+    var yea = el("button", "btn streak-yea", "yea");
+    yea.addEventListener("click", function (e) {
+      e.stopPropagation();
+      if (yea.textContent === "yea?") {
+        streakYea();
+        return;
+      }
+      yea.textContent = "yea?";
+      document.addEventListener("click", function () {
+        yea.textContent = "yea";
+      }, { once: true });
+    });
+    row.appendChild(yea);
+    return row;
+  }
+
+  /**
    * Validates and commits the SET box. Every failure is a hard block with its
    * own toast; nothing is set and nothing silently defaults.
    */
   function submitSet() {
     var now = getNow();
     confirmStreakBreak();
+    if (streakPending(now)) {
+      toast("streak broke? - settle it first");
+      return;
+    }
     // non-empty means a lockdown is running and a bypasser pays for this set
     var bypass = lockdownMsg(now);
     if (bypass && !canBypass(bypass)) return;
@@ -2170,7 +2258,7 @@
       render();
       return;
     }
-    if (!deadlineClear(deadline, now)) return;
+    if (!deadlineClear(deadline)) return;
     pushUndo("set task");
     if (bypass) {
       state.bypassUsed += 1;
@@ -2403,6 +2491,10 @@
     if (!row) return;
     var now = getNow();
     confirmStreakBreak();
+    if (streakPending(now)) {
+      toast("streak broke? - settle it first");
+      return;
+    }
     // non-empty means a lockdown or cooldown is running and a bypasser pays
     var bypass = lockdownMsg(now);
     if (bypass && !canBypass(bypass)) return;
@@ -2446,7 +2538,7 @@
       toast("invalid time");
       return;
     }
-    if (!deadlineClear(deadline, now)) return;
+    if (!deadlineClear(deadline)) return;
     var iso = deadline.toISOString();
     pushUndo("activate row");
     if (bypass) {
