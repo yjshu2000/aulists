@@ -855,12 +855,74 @@
   }
 
   /* ---------------------------------- footer ------------------------------ */
-  /* Its own row under the header, held to the left, arrows pointing the
-     opposite way to the Hex 2^ link above it. */
+  /* Its own row under the header: the shop link held left, arrows pointing the
+     opposite way to the Hex 2^ link above it, and idle grass held right, just
+     under that link. */
   .page-nav-grass {
     display: flex;
-    justify-content: flex-start;
+    justify-content: space-between;
+    align-items: center;
     margin-top: 14px;
+  }
+
+  /* ------------------------------- idle grass ----------------------------- */
+  /* Fixed width, sized to the widest label, "+1 [icon] in 120s": 9 monospace
+     characters, the 16px icon, two 4px gaps, 14px padding and 1px border on
+     each side, plus 1ch of slack. Every label is centred inside it. */
+  .idle-grass {
+    /* the jackplock dial's green: --hex-green in style-hex2.css */
+    --ig-glow: #2fad6a;
+    position: relative;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: calc(10ch + 54px);
+    min-height: 44px;
+    font-variant-numeric: tabular-nums;
+  }
+  /* the left-to-right fill; falsedge.js runs --ig-p from 0% to 100% */
+  .ig-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: var(--ig-p, 0%);
+    background: color-mix(in srgb, var(--c-green) 10%, transparent);
+    pointer-events: none;
+  }
+  /* dimmed while counting, like the Hex 2^ link's cooldown label */
+  .ig-lbl {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    opacity: .38;
+  }
+  .ig-lbl img {
+    display: block;
+    width: 16px;
+    height: 16px;
+  }
+  .idle-grass.ready {
+    border-color: var(--ig-glow);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--ig-glow) 35%, transparent),
+      0 0 18px -2px color-mix(in srgb, var(--ig-glow) 70%, transparent);
+  }
+  .idle-grass.ready .ig-lbl {
+    opacity: 1;
+    color: var(--c-green);
+  }
+  /* Hex 2^'s earnpop, same curve; falsedge.js sets --ig-pop */
+  .ig-lbl.pop {
+    animation: igpop var(--ig-pop) cubic-bezier(.2, 1.4, .4, 1);
+  }
+  @keyframes igpop {
+    0% { transform: scale(1); }
+    35% { transform: scale(1.45); }
+    100% { transform: scale(1); }
   }
 
   /* ------------------------------ grass shop ------------------------------ */

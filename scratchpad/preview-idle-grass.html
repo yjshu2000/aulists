@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>preview: idle grass</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style-colourful.css">
+<link rel="stylesheet" href="../style-falsedge.css">
+<style>
+  /* ---- preview-only layout ---- */
+  .pv-note {
+    font-size: 12px;
+    color: var(--faint);
+    margin: 6px 0 0;
+  }
+  .pv-h {
+    font-family: "Space Mono", monospace;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: .08em;
+    margin: 40px 0 10px 2px;
+  }
+  .pv-controls {
+    display: flex;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-top: 14px;
+  }
+  .pv-controls .btn.on {
+    border-color: var(--c-green);
+    color: var(--c-green);
+  }
+  .pv-grid {
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 12px 14px;
+    align-items: center;
+  }
+  .pv-state {
+    font-size: 12px;
+    color: var(--faint);
+  }
+  .pv-variant {
+    margin-top: 22px;
+    padding-top: 14px;
+    border-top: 1px solid var(--line-soft);
+  }
+  .pv-variant-title {
+    font-size: 13px;
+    color: var(--text);
+    margin-bottom: 4px;
+  }
+
+  /* ---- what would go into style-falsedge.css ---- */
+  /* the grass row: shop link left, idle button right */
+  .page-nav-grass {
+    justify-content: space-between;
+    align-items: center;
+  }
+  /* Fixed width, sized to the widest label, "+1 [icon] in 120s": 9 monospace
+     characters, the 16px icon, two 4px gaps, 14px padding and 1px border on
+     each side, plus 1ch of slack. Every label is centred inside it. */
+  .idle-grass {
+    position: relative;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: calc(10ch + 54px);
+    min-height: 44px;
+    font-variant-numeric: tabular-nums;
+  }
+  /* the left-to-right fill; --ig-p is 0% to 100% */
+  .ig-fill {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: var(--ig-p, 0%);
+    background: color-mix(in srgb, var(--c-green) var(--ig-fill), transparent);
+    pointer-events: none;
+  }
+  .ig-lbl {
+    position: relative;
+    z-index: 1;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    opacity: .38;
+  }
+  .ig-lbl img {
+    display: block;
+    width: 16px;
+    height: 16px;
+  }
+  .idle-grass.ready .ig-lbl {
+    opacity: 1;
+  }
+  .idle-grass.ready .ig-fill {
+    width: 100%;
+  }
+  /* Hex 2^'s earnpop, same curve and 500ms */
+  .ig-lbl.pop {
+    animation: igpop 500ms cubic-bezier(.2, 1.4, .4, 1);
+  }
+  @keyframes igpop {
+    0% { transform: scale(1); }
+    35% { transform: scale(1.45); }
+    100% { transform: scale(1); }
+  }
+
+  /* V1: no outline while counting; ready = green hairline + section glow,
+     green text */
+  .v1 { --ig-fill: 16%; }
+  .v1.ready {
+    border-color: var(--c-green);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--c-green) 9%, transparent),
+      0 0 22px -6px color-mix(in srgb, var(--c-green) 60%, transparent);
+  }
+  .v1.ready .ig-lbl { color: var(--c-green); }
+
+  /* V2: faint green outline while counting; ready = brighter, wider glow,
+     green text */
+  .v2 {
+    --ig-fill: 22%;
+    border-color: color-mix(in srgb, var(--c-green) 28%, var(--line));
+  }
+  .v2.ready {
+    border-color: var(--c-green);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--c-green) 35%, transparent),
+      0 0 18px -2px color-mix(in srgb, var(--c-green) 70%, transparent);
+  }
+  .v2.ready .ig-lbl { color: var(--c-green); }
+
+  /* V3: barely-there fill while counting; ready = same glow as V1 but the
+     text stays white, and the full fill does the colouring */
+  .v3 { --ig-fill: 10%; }
+  .v3.ready {
+    --ig-fill: 20%;
+    border-color: var(--c-green);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--c-green) 9%, transparent),
+      0 0 22px -6px color-mix(in srgb, var(--c-green) 60%, transparent);
+  }
+
+  /* V4: V3's lighter fill (10%, ready too), V2's glow strength in the
+     jackplock dial's green (style-hex2.css --hex-green), green text */
+  .v4 {
+    --ig-fill: 10%;
+    --dial-green: #2fad6a;
+  }
+  .v4.ready {
+    border-color: var(--dial-green);
+    box-shadow:
+      0 0 0 1px color-mix(in srgb, var(--dial-green) 35%, transparent),
+      0 0 18px -2px color-mix(in srgb, var(--dial-green) 70%, transparent);
+  }
+  .v4.ready .ig-lbl { color: var(--c-green); }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Falsedge</h1>
+  <a class="btn" id="hexLink" href="#"><span class="lbl">&rarr; Go to Hex 2^ &rarr;</span></a>
+</header>
+
+<div class="page-nav-grass">
+  <a class="btn" href="#">&larr; Go to Grass Shop &larr;</a>
+  <button class="btn idle-grass v4" id="live"><span class="ig-fill"></span><span class="ig-lbl"></span></button>
+</div>
+
+<p class="pv-note">live demo above: tap it when it's ready. it pops the new total (a pretend 47 grass) for 1.5s like Hex 2^, then counts again.</p>
+
+<div class="pv-controls" id="varBtns">
+  <button class="btn" data-v="v1">V1</button>
+  <button class="btn" data-v="v2">V2</button>
+  <button class="btn" data-v="v3">V3</button>
+  <button class="btn on" data-v="v4">V4</button>
+</div>
+<div class="pv-controls" id="speedBtns">
+  <button class="btn on" data-s="10">10s (fast preview)</button>
+  <button class="btn" data-s="120">120s (real)</button>
+</div>
+
+<div class="pv-h">every state, every variant</div>
+<div id="statics"></div>
+
+<script>
+(function () {
+  var ICON = '<img src="../assets/icon-grass.svg" alt="grass">';
+  var EARN_POP_MS = 500;
+  var EARN_TOTAL_MS = EARN_POP_MS + 1000;
+
+  // the label's two shapes
+  function countingHtml(secs) {
+    return "+1 " + ICON + " in " + secs + "s";
+  }
+  function readyHtml() {
+    return "+1 " + ICON;
+  }
+
+  // ---- static grid ----
+  var VARIANTS = [
+    ["v4", "V4: V3's lighter fill, V2's glow strength in the jackplock" +
+      " dial's green, green text"],
+    ["v1", "V1: no outline counting; green hairline + section glow ready," +
+      " green text"],
+    ["v2", "V2: faint green outline counting; stronger glow ready," +
+      " green text"],
+    ["v3", "V3: lighter fill counting; glow ready, text stays white"],
+  ];
+  var STATES = [
+    ["just started", 0, 120],
+    ["halfway", 50, 60],
+    ["almost", 90, 12],
+    ["ready", 100, 0],
+  ];
+  var statics = document.getElementById("statics");
+  VARIANTS.forEach(function (v) {
+    var wrap = document.createElement("div");
+    wrap.className = "pv-variant";
+    var title = document.createElement("div");
+    title.className = "pv-variant-title";
+    title.textContent = v[1];
+    wrap.appendChild(title);
+    var grid = document.createElement("div");
+    grid.className = "pv-grid";
+    STATES.forEach(function (s) {
+      var label = document.createElement("span");
+      label.className = "pv-state";
+      label.textContent = s[0];
+      var b = document.createElement("button");
+      b.className = "btn idle-grass " + v[0];
+      b.style.setProperty("--ig-p", s[1] + "%");
+      var lbl;
+      if (s[2] === 0) {
+        b.classList.add("ready");
+        lbl = readyHtml();
+      } else {
+        lbl = countingHtml(s[2]);
+      }
+      b.innerHTML = '<span class="ig-fill"></span>' +
+        '<span class="ig-lbl">' + lbl + "</span>";
+      var cell = document.createElement("div");
+      cell.appendChild(b);
+      grid.appendChild(label);
+      grid.appendChild(cell);
+    });
+    wrap.appendChild(grid);
+    statics.appendChild(wrap);
+  });
+
+  // ---- live demo ----
+  var live = document.getElementById("live");
+  var liveLbl = live.querySelector(".ig-lbl");
+  var periodMs = 10000;
+  var start = Date.now();
+  var showingTotal = false;
+  var total = 46;
+
+  function tick() {
+    if (!showingTotal) {
+      var el = Date.now() - start;
+      if (el >= periodMs) {
+        live.classList.add("ready");
+        live.style.setProperty("--ig-p", "100%");
+        liveLbl.innerHTML = readyHtml();
+      } else {
+        live.classList.remove("ready");
+        live.style.setProperty("--ig-p", (el / periodMs * 100) + "%");
+        var left = Math.ceil((periodMs - el) / 1000);
+        liveLbl.innerHTML = countingHtml(left);
+      }
+    }
+    requestAnimationFrame(tick);
+  }
+
+  live.addEventListener("click", function () {
+    if (!live.classList.contains("ready") || showingTotal) {
+      return;
+    }
+    total += 1;
+    showingTotal = true;
+    liveLbl.innerHTML = total + " " + ICON;
+    liveLbl.classList.remove("pop");
+    void liveLbl.offsetWidth;
+    liveLbl.classList.add("pop");
+    setTimeout(function () {
+      liveLbl.classList.remove("pop");
+      live.classList.remove("ready");
+      start = Date.now();
+      showingTotal = false;
+    }, EARN_TOTAL_MS);
+  });
+
+  function pick(groupId, attr, apply) {
+    var group = document.getElementById(groupId);
+    group.addEventListener("click", function (e) {
+      var b = e.target.closest("button");
+      if (!b) {
+        return;
+      }
+      group.querySelectorAll("button").forEach(function (x) {
+        x.classList.remove("on");
+      });
+      b.classList.add("on");
+      apply(b.getAttribute(attr));
+    });
+  }
+  pick("varBtns", "data-v", function (v) {
+    live.classList.remove("v1", "v2", "v3", "v4");
+    live.classList.add(v);
+  });
+  pick("speedBtns", "data-s", function (s) {
+    periodMs = Number(s) * 1000;
+    start = Date.now();
+  });
+
+  requestAnimationFrame(tick);
+})();
+</script>
+</body>
+</html>
