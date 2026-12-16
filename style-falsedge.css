@@ -866,7 +866,7 @@
   }
 
   /* ------------------------------- idle grass ----------------------------- */
-  /* Fixed width, sized to the widest label, "+1 [icon] in 120s": 9 monospace
+  /* Fixed width, sized to the widest label, "+1 [icon] in 999s": 9 monospace
      characters, the 16px icon, two 4px gaps, 14px padding and 1px border on
      each side, plus 1ch of slack. Every label is centred inside it. */
   .idle-grass {

@@ -1,0 +1,733 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>preview: deadline panel</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../style-colourful.css">
+<link rel="stylesheet" href="../style-falsedge.css">
+<style>
+  /* ---- preview-only: the variant switches ---- */
+  .pv-bar {
+    margin-top: 18px;
+    padding: 10px;
+    border: 1px dashed var(--line);
+    border-radius: 10px;
+  }
+  .pv-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-top: 6px;
+  }
+  .pv-row:first-child {
+    margin-top: 0;
+  }
+  .pv-lbl {
+    font-size: 12px;
+    color: var(--faint);
+    min-width: 90px;
+  }
+  .pv-row .btn {
+    min-height: 34px;
+    padding: 0 10px;
+    font-size: 12px;
+  }
+  .pv-row .btn.on {
+    border-color: var(--c-sky);
+    color: var(--c-sky);
+  }
+  /* shows the tab's real tap area */
+  .show-hit .dp-tab::after {
+    content: "";
+    position: absolute;
+    inset: calc(var(--hit) * -1);
+    right: 0;
+    border: 1px dashed var(--c-red);
+    border-radius: 6px;
+    pointer-events: none;
+  }
+
+  /* ---- what would go into style-falsedge.css ---- */
+  .dp-scrim {
+    position: fixed;
+    inset: 0;
+    background: rgba(8, 9, 13, .6);
+    z-index: 64;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity .2s ease;
+  }
+  .dp-scrim.show {
+    opacity: var(--scrim-max, 1);
+  }
+  /* The panel sits off the right edge until pulled; --dp-x is how far it is
+     pushed right, from 0 (open) to 100% (closed). */
+  .dp {
+    --dp-x: 100%;
+    position: fixed;
+    top: 50%;
+    right: 0;
+    z-index: 65;
+    width: var(--dp-w);
+    max-height: 86vh;
+    transform: translate(var(--dp-x), -50%);
+    display: flex;
+    flex-direction: column;
+    background: rgba(26, 29, 39, .97);
+    border: 1px solid color-mix(in srgb, var(--c-sky) 40%, var(--line));
+    border-right: none;
+    border-radius: 14px 0 0 14px;
+    box-shadow:
+      0 0 22px -6px color-mix(in srgb, var(--c-sky) 50%, transparent),
+      0 10px 30px rgba(0, 0, 0, .5);
+  }
+  .dp.anim {
+    transition: transform .22s ease;
+  }
+  .dp-scroll {
+    overflow-y: auto;
+    padding: 14px 14px 12px;
+  }
+
+  /* the pull tab, stuck to the panel's left edge, vertically centred */
+  .dp-tab {
+    position: absolute;
+    top: 50%;
+    right: 100%;
+    width: var(--tab-w);
+    height: var(--tab-h);
+    margin-top: calc(var(--tab-h) / -2);
+    margin-right: -1px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    background: var(--panel-2);
+    border: 1px solid color-mix(in srgb, var(--c-sky) 55%, var(--line));
+    border-right: none;
+    border-radius: 10px 0 0 10px;
+    color: var(--c-sky);
+    font-size: 15px;
+    touch-action: none;
+    transition: width .22s ease, height .22s ease, margin-top .22s ease;
+  }
+  /* invisible, but it's part of the tab, so taps on it count: the tab looks
+     small and is easier to hit than it looks */
+  .dp-tab::before {
+    content: "";
+    position: absolute;
+    top: calc(var(--hit, 0px) * -1);
+    bottom: calc(var(--hit, 0px) * -1);
+    left: calc(var(--hit, 0px) * -1);
+    right: 0;
+  }
+  /* a grip while closed, the x once open */
+  .dp-grip {
+    width: 3px;
+    height: 40%;
+    border-radius: 2px;
+    background: color-mix(in srgb, var(--c-sky) 70%, transparent);
+  }
+  .dp-x {
+    display: none;
+  }
+  .dp.open .dp-tab {
+    width: var(--tab-open-w);
+  }
+  .dp.open .dp-grip {
+    display: none;
+  }
+  .dp.open .dp-x {
+    display: block;
+  }
+
+  /* the planner */
+  .dp-day {
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: .04em;
+    color: var(--muted);
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--line-soft);
+    margin-bottom: 4px;
+  }
+  .dp-day.today {
+    color: var(--c-sky);
+  }
+  /* bold-only headers: no underline, so each day is a line shorter */
+  .dp.bold-days .dp-day {
+    font-size: 13px;
+    color: var(--text);
+    padding-bottom: 0;
+    border-bottom: none;
+    margin-bottom: 0;
+  }
+  .dp.bold-days .dp-day.today {
+    color: var(--c-sky);
+  }
+  #dpList.one .dp-group + .dp-group {
+    margin-top: 8px;
+    padding-top: 8px;
+    border-top: 2px solid var(--line);
+  }
+  /* two columns: a heavier line between rows of days, a thin one between the
+     columns; "down" fills the left column first, "across" goes row by row */
+  #dpList.two {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+  /* The lines between rows of days run right up to the middle line, which is
+     much brighter. */
+  #dpList.two .dp-group {
+    position: relative;
+    min-width: 0;
+    padding: 8px 10px 6px;
+  }
+  #dpList.two .dp-group::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 1px;
+    background: color-mix(in srgb, var(--line) 50%, var(--faint));
+  }
+  #dpList.two .dp-group.top {
+    padding-top: 0;
+  }
+  #dpList.two .dp-group.top::before {
+    display: none;
+  }
+  #dpList.two .dp-group.left {
+    padding-left: 0;
+  }
+  #dpList.two .dp-group.right {
+    border-left: 1px solid var(--muted);
+    padding-right: 0;
+  }
+  /* yesterday, when it's there, spans both columns above the 4x2 */
+  #dpList.two .dp-group.full {
+    padding-left: 0;
+    padding-right: 0;
+  }
+  /* the times are the point, so they're bright and the text is dimmed */
+  .dp-task {
+    font-size: 13px;
+    line-height: 1.6;
+    color: var(--muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .dp-time {
+    color: var(--text);
+    font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  /* passed: a little dimmer than the live times, brighter than the text */
+  .dp-task.past .dp-time {
+    color: color-mix(in srgb, var(--text) 60%, var(--muted));
+  }
+  .dp-none {
+    font-size: 12px;
+    color: var(--faint);
+    line-height: 1.6;
+  }
+
+  /* the choice list, Hex 2^'s box restyled into Falsedge's palette */
+  .dp-choices {
+    margin-top: 14px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line-soft);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .dp-choice-box {
+    width: 100%;
+    resize: none;
+    overflow-y: auto;
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 10px 12px;
+    font-size: 14px;
+    line-height: 1.4;
+  }
+  .dp-choice-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .dp-choice-count {
+    color: var(--muted);
+    font-size: 13px;
+  }
+  .dp-choice-bar .btn {
+    min-height: 36px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Falsedge</h1>
+  <a class="btn" id="hexLink" href="#"><span class="lbl">&rarr; Go to Hex 2^ &rarr;</span></a>
+</header>
+
+<div class="page-nav-grass">
+  <a class="btn" href="#">&larr; Go to Grass Shop &larr;</a>
+</div>
+
+<div class="pv-bar" id="pvBar">
+  <div class="pv-row" data-group="tabh">
+    <span class="pv-lbl">tab height</span>
+    <button class="btn" data-v="64">64</button>
+    <button class="btn" data-v="96">96</button>
+    <button class="btn on" data-v="128">128</button>
+    <button class="btn" data-v="160">160</button>
+  </div>
+  <div class="pv-row" data-group="tab">
+    <span class="pv-lbl">closed width</span>
+    <button class="btn" data-v="16">16</button>
+    <button class="btn" data-v="20">20</button>
+    <button class="btn on" data-v="24">24</button>
+  </div>
+  <div class="pv-row" data-group="open">
+    <span class="pv-lbl">open width</span>
+    <button class="btn" data-v="36">36</button>
+    <button class="btn" data-v="44">44</button>
+    <button class="btn on" data-v="52">52</button>
+  </div>
+  <div class="pv-row" data-group="days">
+    <span class="pv-lbl">day headers</span>
+    <button class="btn on" data-v="bold">bold only</button>
+    <button class="btn" data-v="line">underlined</button>
+  </div>
+  <div class="pv-row" data-group="layout">
+    <span class="pv-lbl">days</span>
+    <button class="btn on" data-v="down">2 cols, down</button>
+    <button class="btn" data-v="across">2 cols, across</button>
+    <button class="btn" data-v="one">1 col</button>
+  </div>
+  <div class="pv-row" data-group="boxrows">
+    <span class="pv-lbl">text box rows</span>
+    <button class="btn on" data-v="6">6</button>
+    <button class="btn" data-v="8">8</button>
+    <button class="btn" data-v="10">10</button>
+  </div>
+  <div class="pv-row" data-group="width">
+    <span class="pv-lbl">panel width</span>
+    <button class="btn" data-v="min(340px, 82vw)">wide</button>
+    <button class="btn" data-v="min(380px, 88vw)">wider</button>
+    <button class="btn on" data-v="min(420px, 92vw)">widest</button>
+    <button class="btn" data-v="calc(100vw - var(--tab-open-w) - 6px)">max</button>
+  </div>
+  <div class="pv-row" data-group="scrim">
+    <span class="pv-lbl">dim page</span>
+    <button class="btn on" data-v="1">yes</button>
+    <button class="btn" data-v="0.4">a bit</button>
+    <button class="btn" data-v="0">no</button>
+  </div>
+  <div class="pv-row" data-group="hit">
+    <span class="pv-lbl">tap area</span>
+    <button class="btn on" data-v="12">+12px</button>
+    <button class="btn" data-v="0">exact</button>
+  </div>
+  <div class="pv-row" data-group="outline">
+    <span class="pv-lbl">show tap area</span>
+    <button class="btn" data-v="1">yes</button>
+    <button class="btn on" data-v="0">no</button>
+  </div>
+</div>
+
+<main id="app">
+  <div class="scores-wrap">
+    <button class="score-box"><span>pts: 41</span><span class="score-chev">&#9662;</span></button>
+    <button class="score-box"><span>scr: 12.4</span><span class="score-chev">&#9662;</span></button>
+  </div>
+
+  <div class="fd-section sec-tasks">
+    <h2 class="fd-label">ACTIVE TASKS</h2>
+    <div class="card" id="tasksCard"><div class="tasks" id="taskBlocks"></div></div>
+  </div>
+
+  <div class="fd-section sec-dailies">
+    <h2 class="fd-label">ACTIVATE (dailies)</h2>
+    <div class="card" id="dailiesCard">
+      <div class="tpl-list">
+        <div class="tpl-row"><div class="tpl-text">brush teeth</div><div class="tpl-controls"><span class="field-label">at</span><button class="btn">ACTIVATE</button></div></div>
+        <div class="tpl-row"><div class="tpl-text">meds</div><div class="tpl-controls"><span class="field-label">at</span><button class="btn">ACTIVATE</button></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="fd-section sec-others">
+    <h2 class="fd-label">ACTIVATE (others)</h2>
+    <div class="card" id="othersCard">
+      <div class="tpl-list">
+        <div class="tpl-row"><div class="tpl-text">vacuum the hallway</div><div class="tpl-controls"><span class="field-label">at</span><button class="btn">ACTIVATE</button></div></div>
+        <div class="tpl-row"><div class="tpl-text">email prof about the extension</div><div class="tpl-controls"><span class="field-label">at</span><button class="btn">ACTIVATE</button></div></div>
+        <div class="tpl-row"><div class="tpl-text">water plants</div><div class="tpl-controls"><span class="field-label">at</span><button class="btn">ACTIVATE</button></div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="fd-section sec-set">
+    <h2 class="fd-label">SET</h2>
+    <div class="card" id="setCard">
+      <div class="set-text-row"><input class="set-text" placeholder="task"></div>
+      <div class="set-submit-row"><button class="btn">clear</button><button class="btn">SET</button></div>
+    </div>
+  </div>
+</main>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div class="dp-scrim" id="dpScrim"></div>
+<div class="dp" id="dp">
+  <button class="dp-tab" id="dpTab" aria-label="deadlines"><span class="dp-grip"></span><span class="dp-x">&#10005;</span></button>
+  <div class="dp-scroll">
+    <div id="dpList"></div>
+    <div class="dp-choices">
+      <textarea class="dp-choice-box" id="dpChoiceBox" rows="6">do the dishes
+reply to the group chat
+read 10 pages
+go for a walk</textarea>
+      <div class="dp-choice-bar">
+        <span class="dp-choice-count" id="dpChoiceCount">lines: 4</span>
+        <button class="btn" id="dpCut">cut</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var DAY_MS = 24 * 60 * 60 * 1000;
+  var DAY_ABBR = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  var MONTH_ABBR = [
+    "Jan", "Feb", "Mar", "Apr", "May", "Jun",
+    "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"
+  ];
+  // past this fraction of the panel's width, a released drag opens it
+  var SNAP_OPEN = 0.4;
+  // movement under this many px counts as a tap, not a drag
+  var TAP_SLOP = 6;
+
+  function pad2(n) {
+    if (n < 10) {
+      return "0" + n;
+    }
+    return String(n);
+  }
+
+  function hhmm(d) {
+    return pad2(d.getHours()) + ":" + pad2(d.getMinutes());
+  }
+
+  function startOfDay(d) {
+    return new Date(d.getFullYear(), d.getMonth(), d.getDate());
+  }
+
+  // fake active tasks, relative to right now: day offset, hour, minute, text
+  var FAKE = [
+    [-1, 21, 30, "finish the reading response"],
+    [0, 9, 0, "meds"],
+    [0, 16, 0, "the quick brown fox jumps over the lazy dog and then keeps" +
+      " going for a really long time"],
+    [0, 23, 0, "brush teeth"],
+    [1, 11, 20, "email prof about the extension"],
+    [1, 14, 0, "laundry"],
+    [3, 18, 0, "vacuum the hallway"],
+    [6, 12, 0, "submit the lab report (the one with the graphs)"]
+  ];
+  var now = new Date();
+  var today = startOfDay(now);
+  var tasks = FAKE.map(function (f) {
+    var d = new Date(today.getTime() + f[0] * DAY_MS);
+    d.setHours(f[1], f[2], 0, 0);
+    return { at: d, text: f[3] };
+  });
+
+  // the real page's active task blocks, so the panel has something behind it
+  var blocks = document.getElementById("taskBlocks");
+  tasks.forEach(function (t, i) {
+    var hue = 224 - (224 - 207) * (i / (tasks.length - 1));
+    var b = document.createElement("div");
+    b.className = "task-block";
+    b.style.setProperty("--glow", "hsl(" + hue.toFixed(1) + ", 70%, 56%)");
+    b.innerHTML = '<div class="task-top"><button class="btn">cancel task' +
+      '</button></div><div class="task-text-row"><span class="task-text">' +
+      t.text + '</span></div><div class="tier tier-live">by ' + hhmm(t.at) +
+      " (" + DAY_ABBR[t.at.getDay()] + ") for 6 pts</div>" +
+      '<div class="task-actions"><button class="btn">complete now</button>' +
+      "</div>";
+    blocks.appendChild(b);
+  });
+
+  // ---- the planner list ----
+  function dayTitle(offset, d) {
+    var tail = " (" + DAY_ABBR[d.getDay()] + ")";
+    if (offset === -1) {
+      return "Yesterday" + tail;
+    }
+    if (offset === 0) {
+      return "Today" + tail;
+    }
+    return MONTH_ABBR[d.getMonth()] + " " + d.getDate() + tail;
+  }
+
+  var layout = "down";
+
+  function buildList() {
+    var list = document.getElementById("dpList");
+    list.innerHTML = "";
+    var groups = [];
+    for (var off = -1; off <= 7; off++) {
+      var dayStart = new Date(today.getTime() + off * DAY_MS);
+      var dayEnd = new Date(dayStart.getTime() + DAY_MS);
+      var mine = tasks.filter(function (t) {
+        return t.at >= dayStart && t.at < dayEnd;
+      });
+      // yesterday only shows up when something's there
+      if (off === -1 && mine.length === 0) {
+        continue;
+      }
+      var group = document.createElement("div");
+      group.className = "dp-group";
+      var head = document.createElement("div");
+      head.className = "dp-day";
+      if (off === 0) {
+        head.classList.add("today");
+      }
+      head.textContent = dayTitle(off, dayStart);
+      group.appendChild(head);
+      if (mine.length === 0) {
+        var none = document.createElement("div");
+        none.className = "dp-none";
+        none.textContent = "-";
+        group.appendChild(none);
+      }
+      mine.forEach(function (t) {
+        var row = document.createElement("div");
+        row.className = "dp-task";
+        if (t.at < now) {
+          row.classList.add("past");
+        }
+        var time = document.createElement("span");
+        time.className = "dp-time";
+        time.textContent = hhmm(t.at);
+        row.appendChild(time);
+        row.appendChild(document.createTextNode(" - " + t.text));
+        group.appendChild(row);
+      });
+      if (off === -1) {
+        group.classList.add("full");
+      }
+      groups.push(group);
+    }
+    if (layout === "one") {
+      list.className = "one";
+      groups.forEach(function (g) {
+        list.appendChild(g);
+      });
+      return;
+    }
+    list.className = "two";
+    // yesterday takes the whole first row; the other 8 days go in 4 rows of 2
+    var first = 0;
+    if (groups.length && groups[0].classList.contains("full")) {
+      groups[0].style.gridRow = "1";
+      groups[0].style.gridColumn = "1 / -1";
+      groups[0].classList.add("top");
+      list.appendChild(groups[0]);
+      first = 1;
+    }
+    var days = groups.slice(first);
+    var rows = Math.ceil(days.length / 2);
+    days.forEach(function (g, i) {
+      var row = Math.floor(i / 2);
+      var col = i % 2;
+      if (layout === "down") {
+        row = i % rows;
+        col = Math.floor(i / rows);
+      }
+      g.style.gridRow = String(row + first + 1);
+      g.style.gridColumn = String(col + 1);
+      if (row === 0 && first === 0) {
+        g.classList.add("top");
+      }
+      if (col === 0) {
+        g.classList.add("left");
+      } else {
+        g.classList.add("right");
+      }
+      list.appendChild(g);
+    });
+  }
+  buildList();
+
+  // ---- choice box ----
+  var box = document.getElementById("dpChoiceBox");
+  var count = document.getElementById("dpChoiceCount");
+  function updateCount() {
+    var lines = box.value.split("\n").filter(function (l) {
+      return l.trim() !== "";
+    });
+    count.textContent = "lines: " + lines.length;
+  }
+  box.addEventListener("input", updateCount);
+  // Falsedge's toast, for the cut messages
+  var toastEl = document.getElementById("toast");
+  var toastTimer = null;
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () {
+      toastEl.classList.remove("show");
+    }, 2200);
+  }
+
+  // Hex 2^'s cutChoices: copy first, and only empty the box once the copy
+  // has worked, so a blocked clipboard can't eat the list
+  document.getElementById("dpCut").addEventListener("click", function () {
+    var text = box.value;
+    if (text.trim() === "") {
+      toast("nothing to cut");
+      return;
+    }
+    if (!navigator.clipboard) {
+      toast("couldn't copy - text kept");
+      return;
+    }
+    navigator.clipboard.writeText(text).then(function () {
+      box.value = "";
+      updateCount();
+      toast("cut");
+    }, function () {
+      toast("couldn't copy - text kept");
+    });
+  });
+
+  // ---- pull tab: drag, snap, tap ----
+  var dp = document.getElementById("dp");
+  var tab = document.getElementById("dpTab");
+  var scrim = document.getElementById("dpScrim");
+  var isOpen = false;
+  var drag = null;
+
+  function setOpen(open) {
+    isOpen = open;
+    dp.classList.add("anim");
+    dp.classList.toggle("open", open);
+    scrim.classList.toggle("show", open);
+    if (open) {
+      dp.style.setProperty("--dp-x", "0px");
+    } else {
+      dp.style.setProperty("--dp-x", "100%");
+    }
+  }
+
+  tab.addEventListener("pointerdown", function (e) {
+    tab.setPointerCapture(e.pointerId);
+    dp.classList.remove("anim");
+    drag = {
+      x0: e.clientX,
+      w: dp.offsetWidth,
+      moved: false,
+      fromX: 0
+    };
+    if (!isOpen) {
+      drag.fromX = dp.offsetWidth;
+    }
+  });
+
+  tab.addEventListener("pointermove", function (e) {
+    if (!drag) {
+      return;
+    }
+    var dx = e.clientX - drag.x0;
+    if (Math.abs(dx) > TAP_SLOP) {
+      drag.moved = true;
+    }
+    if (!drag.moved) {
+      return;
+    }
+    var x = Math.min(drag.w, Math.max(0, drag.fromX + dx));
+    dp.style.setProperty("--dp-x", x + "px");
+    scrim.classList.toggle("show", x < drag.w);
+  });
+
+  tab.addEventListener("pointerup", function (e) {
+    if (!drag) {
+      return;
+    }
+    var d = drag;
+    drag = null;
+    if (!d.moved) {
+      // a tap opens it closed, and the x closes it open
+      setOpen(!isOpen);
+      return;
+    }
+    var x = Math.min(d.w, Math.max(0, d.fromX + e.clientX - d.x0));
+    setOpen(x < d.w * (1 - SNAP_OPEN));
+  });
+
+  tab.addEventListener("pointercancel", function () {
+    drag = null;
+    setOpen(isOpen);
+  });
+
+  // ---- variant switches ----
+  var root = document.documentElement;
+  function applyVariant(group, v) {
+    var parts = v.split(",");
+    if (group === "tabh") {
+      dp.style.setProperty("--tab-h", v + "px");
+    } else if (group === "tab") {
+      dp.style.setProperty("--tab-w", v + "px");
+    } else if (group === "open") {
+      dp.style.setProperty("--tab-open-w", v + "px");
+    } else if (group === "width") {
+      dp.style.setProperty("--dp-w", v);
+    } else if (group === "scrim") {
+      scrim.style.setProperty("--scrim-max", v);
+    } else if (group === "hit") {
+      tab.style.setProperty("--hit", v + "px");
+    } else if (group === "layout") {
+      layout = v;
+      buildList();
+    } else if (group === "boxrows") {
+      document.getElementById("dpChoiceBox").rows = Number(v);
+    } else if (group === "days") {
+      dp.classList.toggle("bold-days", v === "bold");
+    } else if (group === "outline") {
+      root.classList.toggle("show-hit", v === "1");
+    }
+  }
+  document.querySelectorAll(".pv-row").forEach(function (row) {
+    var group = row.getAttribute("data-group");
+    var on = row.querySelector(".btn.on");
+    applyVariant(group, on.getAttribute("data-v"));
+    row.addEventListener("click", function (e) {
+      var b = e.target.closest(".btn");
+      if (!b) {
+        return;
+      }
+      row.querySelectorAll(".btn").forEach(function (x) {
+        x.classList.remove("on");
+      });
+      b.classList.add("on");
+      applyVariant(group, b.getAttribute("data-v"));
+    });
+  });
+})();
+</script>
+</body>
+</html>

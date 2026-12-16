@@ -41,9 +41,9 @@
   // pts on hand add the bought ones, bypassers less `state.bypassUsed`.
   var SHOP_PTS_KEY = "grass.shop.pts";
   var SHOP_BYPASS_KEY = "grass.shop.bypassers";
-  // Idle grass: +1 grass every 2 minutes. Its start is saved so a refresh keeps
+  // Idle grass: +1 grass per countdown. Its start is saved so a refresh keeps
   // it, and leaving stamps when, so a load long after leaving starts fresh.
-  var IDLE_GRASS_MS = 2 * 60 * 1000;
+  var IDLE_GRASS_MS = 150 * 1000;
   var IDLE_START_KEY = "falsedge.idle.start";
   var IDLE_LEFT_KEY = "falsedge.idle.left";
   var IDLE_RELOAD_GRACE_MS = 1000;
@@ -3982,7 +3982,7 @@
   }
 
   /**
-   * Starts the 2 minutes over from now.
+   * Starts the countdown over from now.
    */
   function restartIdleGrass() {
     idleStart = Date.now();
@@ -4057,8 +4057,8 @@
   }
 
   /**
-   * Pays the +1, pops the new total the way Hex 2^ does, and starts the next 2
-   * minutes straight away.
+   * Pays the +1, pops the new total the way Hex 2^ does, and starts the next
+   * countdown straight away.
    */
   function collectIdleGrass() {
     if (idlePopping || !idleBtn.classList.contains("ready")) {
