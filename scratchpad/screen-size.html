@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en-CA">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>screen size</title>
+<link rel="manifest" href="../manifest.json">
+<meta name="theme-color" content="#12141c">
+<style>
+  body {
+    margin: 0;
+    padding: 22px 16px;
+    background: #12141c;
+    color: #e9ebf2;
+    font-family: monospace;
+    font-size: 16px;
+    line-height: 1.7;
+  }
+  .big {
+    font-size: 22px;
+    font-weight: 700;
+  }
+  .dim {
+    color: #878da2;
+  }
+  a {
+    color: #3cc3e2;
+  }
+</style>
+</head>
+<body>
+
+<div id="out"></div>
+<p><a href="../about.html">&larr; back to About</a></p>
+
+<script>
+(function () {
+  var out = document.getElementById("out");
+
+  function line(label, value, cls) {
+    var p = document.createElement("div");
+    if (cls) {
+      p.className = cls;
+    }
+    p.textContent = label + ": " + value;
+    out.appendChild(p);
+  }
+
+  function show() {
+    var h = window.innerHeight;
+    var w = window.innerWidth;
+    var standalone = window.matchMedia("(display-mode: standalone)").matches;
+    out.innerHTML = "";
+    line("usable height", h + "px", "big");
+    line("usable width", w + "px", "big");
+    line("650px is", Math.round(650 / h * 100) + "% of the height", "big");
+    line("86vh (current cap)", Math.round(h * 0.86) + "px");
+    line("in the installed app", String(standalone));
+    line("screen", screen.width + " x " + screen.height + "px", "dim");
+    line("pixel ratio", String(window.devicePixelRatio), "dim");
+  }
+
+  show();
+  window.addEventListener("resize", show);
+})();
+</script>
+</body>
+</html>
