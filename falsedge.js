@@ -53,6 +53,7 @@
   // how far out a drag must get to open the drawer
   var DRAWER_SNAP_OPEN = 0.4;
   var DRAWER_TAP_SLOP = 6;
+  var DRAWER_COLUMNS = 1;
   // the choice list, shared with Hex 2^'s lockout
   var CHOICES_KEY = "hex2.choices";
   var TIER_POINTS = [6, 3, 2, 1];
@@ -4033,6 +4034,7 @@
       }
     }
     drwList.innerHTML = "";
+    drwList.style.gridTemplateColumns = "repeat(" + DRAWER_COLUMNS + ", 1fr)";
     var first = 0;
     if (yesterday) {
       yesterday.classList.add("full", "top");
@@ -4040,7 +4042,7 @@
       drwList.appendChild(yesterday);
       first = 1;
     }
-    var rows = Math.ceil(week.length / 2);
+    var rows = Math.ceil(week.length / DRAWER_COLUMNS);
     week.forEach(function (day, i) {
       var row = i % rows;
       var col = Math.floor(i / rows);
@@ -4086,11 +4088,18 @@
   }
 
   /**
-   * Starts a drag on the tab.
+   * Starts a drag on the tab, or on the open drawer itself (but not its text
+   * box or buttons).
    * @param {PointerEvent} e - the pointerdown.
    */
   function startDrawerDrag(e) {
-    drwTab.setPointerCapture(e.pointerId);
+    var fromTab = Boolean(e.target.closest(".drw-tab"));
+    if (!fromTab) {
+      if (!drwOpen || e.target.closest("textarea, button")) {
+        return;
+      }
+    }
+    drwEl.setPointerCapture(e.pointerId);
     drwEl.classList.remove("anim");
     if (!drwOpen) {
       buildDrawerDeadlines();
@@ -4099,6 +4108,7 @@
       x0: e.clientX,
       w: drwEl.offsetWidth,
       fromX: 0,
+      fromTab: fromTab,
       moved: false
     };
     if (!drwOpen) {
@@ -4126,8 +4136,8 @@
   }
 
   /**
-   * Ends a drag: a tap toggles the drawer, a drag snaps open past
-   * DRAWER_SNAP_OPEN and shut otherwise.
+   * Ends a drag: a tap on the open tab's x closes the drawer, a drag snaps open
+   * past DRAWER_SNAP_OPEN and shut otherwise.
    * @param {PointerEvent} e - the pointerup.
    */
   function endDrawerDrag(e) {
@@ -4137,7 +4147,9 @@
     var drag = drwDrag;
     drwDrag = null;
     if (!drag.moved) {
-      setDrawerOpen(!drwOpen);
+      if (drag.fromTab && drwOpen) {
+        setDrawerOpen(false);
+      }
       return;
     }
     var x = drawerDragX(drag, e.clientX);
@@ -4208,10 +4220,10 @@
     });
     document.getElementById("drwCut").addEventListener("click",
       cutDrawerChoices);
-    drwTab.addEventListener("pointerdown", startDrawerDrag);
-    drwTab.addEventListener("pointermove", moveDrawerDrag);
-    drwTab.addEventListener("pointerup", endDrawerDrag);
-    drwTab.addEventListener("pointercancel", function () {
+    drwEl.addEventListener("pointerdown", startDrawerDrag);
+    drwEl.addEventListener("pointermove", moveDrawerDrag);
+    drwEl.addEventListener("pointerup", endDrawerDrag);
+    drwEl.addEventListener("pointercancel", function () {
       drwDrag = null;
       setDrawerOpen(drwOpen);
     });
