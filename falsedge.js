@@ -3987,10 +3987,11 @@
    */
   function buildDrawerDay(title, tasks, now) {
     var day = el("div", "drw-day");
-    day.appendChild(el("div", "drw-day-title", title));
+    var head = el("div", "drw-day-title", title);
     if (!tasks.length) {
-      day.appendChild(el("div", "drw-none", "-"));
+      head.appendChild(el("span", "drw-none", " - none"));
     }
+    day.appendChild(head);
     tasks.forEach(function (t) {
       var at = new Date(t.deadline);
       var row = el("div", "drw-task");
