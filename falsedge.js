@@ -50,6 +50,11 @@
   // Hex 2^'s pop: the scale-up, then the new total held a second more
   var IDLE_POP_MS = 500;
   var IDLE_TOTAL_MS = IDLE_POP_MS + 1000;
+  // how far out a drag must get to open the drawer
+  var DRAWER_SNAP_OPEN = 0.4;
+  var DRAWER_TAP_SLOP = 6;
+  // the choice list, shared with Hex 2^'s lockout
+  var CHOICES_KEY = "hex2.choices";
   var TIER_POINTS = [6, 3, 2, 1];
   // Leniency: minutes past the deadline that still score, one entry per tier.
   // DL = double leniency
@@ -3942,6 +3947,274 @@
         st.style.setProperty("--streak-clip-r", uncov.toFixed(1) + "px");
       }
     }
+    buildDrawerDeadlines();
+  }
+
+  // ---------------------------------- drawer ---------------------------------
+  var drwEl = document.getElementById("drw");
+  var drwTab = document.getElementById("drwTab");
+  var drwScrim = document.getElementById("drwScrim");
+  var drwList = document.getElementById("drwList");
+  var drwChoiceBox = document.getElementById("drwChoiceBox");
+  var drwChoiceCount = document.getElementById("drwChoiceCount");
+  var drwOpen = false;
+  var drwDrag = null;
+
+  /**
+   * A drawer day's title.
+   * @param {number} offset - days from today, -1 to 7.
+   * @param {Date} d - the day.
+   * @returns {string} "Yesterday (Mon)", "Today (Tue)" or "Dec 16 (Wed)".
+   */
+  function drawerDayTitle(offset, d) {
+    var tail = " (" + DAY_ABBR[d.getDay()] + ")";
+    if (offset === -1) {
+      return "Yesterday" + tail;
+    }
+    if (offset === 0) {
+      return "Today" + tail;
+    }
+    return MONTH_ABBR[d.getMonth()] + " " + d.getDate() + tail;
+  }
+
+  /**
+   * Builds one drawer day: its title, then a line per task, or "-" if none.
+   * @param {string} title - the day's title.
+   * @param {Array} tasks - the day's tasks, sorted by deadline.
+   * @param {Date} now - the reference moment.
+   * @returns {Element} the day.
+   */
+  function buildDrawerDay(title, tasks, now) {
+    var day = el("div", "drw-day");
+    day.appendChild(el("div", "drw-day-title", title));
+    if (!tasks.length) {
+      day.appendChild(el("div", "drw-none", "-"));
+    }
+    tasks.forEach(function (t) {
+      var at = new Date(t.deadline);
+      var row = el("div", "drw-task");
+      if (at < now) {
+        row.classList.add("past");
+      }
+      row.appendChild(el("span", "drw-time", hhmm(at)));
+      row.appendChild(document.createTextNode(" - " + t.text));
+      day.appendChild(row);
+    });
+    return day;
+  }
+
+  /**
+   * Rebuilds the drawer's days: yesterday across the top if it has a task, then
+   * today through a week out, down the left column and on down the right.
+   */
+  function buildDrawerDeadlines() {
+    if (!drwList) {
+      return;
+    }
+    var now = getNow();
+    var sorted = state.activeTasks.slice().sort(function (a, b) {
+      return new Date(a.deadline).getTime() - new Date(b.deadline).getTime();
+    });
+    var yesterday = null;
+    var week = [];
+    for (var off = -1; off <= 7; off++) {
+      var d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + off);
+      var key = dayKey(d);
+      var mine = sorted.filter(function (t) {
+        return dayKey(new Date(t.deadline)) === key;
+      });
+      var day = buildDrawerDay(drawerDayTitle(off, d), mine, now);
+      if (off === -1) {
+        if (mine.length) {
+          yesterday = day;
+        }
+      } else {
+        week.push(day);
+      }
+    }
+    drwList.innerHTML = "";
+    var first = 0;
+    if (yesterday) {
+      yesterday.classList.add("full", "top");
+      yesterday.style.gridRow = "1";
+      drwList.appendChild(yesterday);
+      first = 1;
+    }
+    var rows = Math.ceil(week.length / 2);
+    week.forEach(function (day, i) {
+      var row = i % rows;
+      var col = Math.floor(i / rows);
+      day.style.gridRow = String(row + first + 1);
+      day.style.gridColumn = String(col + 1);
+      if (row === 0 && !yesterday) {
+        day.classList.add("top");
+      }
+      if (col === 0) {
+        day.classList.add("left");
+      } else {
+        day.classList.add("right");
+      }
+      drwList.appendChild(day);
+    });
+  }
+
+  /**
+   * Slides the drawer open or shut, refreshing its days on the way open.
+   * @param {boolean} open - true to open.
+   */
+  function setDrawerOpen(open) {
+    drwOpen = open;
+    drwEl.classList.add("anim");
+    drwEl.classList.toggle("open", open);
+    drwScrim.classList.toggle("show", open);
+    if (open) {
+      buildDrawerDeadlines();
+      drwEl.style.setProperty("--drw-x", "0px");
+      return;
+    }
+    drwEl.style.setProperty("--drw-x", "100%");
+  }
+
+  /**
+   * Where a drag would leave the drawer, clamped to fully open or fully shut.
+   * @param {Object} drag - the drag in progress.
+   * @param {number} x - the pointer's current clientX.
+   * @returns {number} px pushed right, 0 to the drawer's width.
+   */
+  function drawerDragX(drag, x) {
+    return Math.min(drag.w, Math.max(0, drag.fromX + x - drag.x0));
+  }
+
+  /**
+   * Starts a drag on the tab.
+   * @param {PointerEvent} e - the pointerdown.
+   */
+  function startDrawerDrag(e) {
+    drwTab.setPointerCapture(e.pointerId);
+    drwEl.classList.remove("anim");
+    if (!drwOpen) {
+      buildDrawerDeadlines();
+    }
+    drwDrag = {
+      x0: e.clientX,
+      w: drwEl.offsetWidth,
+      fromX: 0,
+      moved: false
+    };
+    if (!drwOpen) {
+      drwDrag.fromX = drwDrag.w;
+    }
+  }
+
+  /**
+   * Moves the drawer with the finger, once it's moved far enough to be a drag.
+   * @param {PointerEvent} e - the pointermove.
+   */
+  function moveDrawerDrag(e) {
+    if (!drwDrag) {
+      return;
+    }
+    if (Math.abs(e.clientX - drwDrag.x0) > DRAWER_TAP_SLOP) {
+      drwDrag.moved = true;
+    }
+    if (!drwDrag.moved) {
+      return;
+    }
+    var x = drawerDragX(drwDrag, e.clientX);
+    drwEl.style.setProperty("--drw-x", x + "px");
+    drwScrim.classList.toggle("show", x < drwDrag.w);
+  }
+
+  /**
+   * Ends a drag: a tap toggles the drawer, a drag snaps open past
+   * DRAWER_SNAP_OPEN and shut otherwise.
+   * @param {PointerEvent} e - the pointerup.
+   */
+  function endDrawerDrag(e) {
+    if (!drwDrag) {
+      return;
+    }
+    var drag = drwDrag;
+    drwDrag = null;
+    if (!drag.moved) {
+      setDrawerOpen(!drwOpen);
+      return;
+    }
+    var x = drawerDragX(drag, e.clientX);
+    setDrawerOpen(x < drag.w * (1 - DRAWER_SNAP_OPEN));
+  }
+
+  /**
+   * Shows how many non-blank lines the choice list has.
+   */
+  function updateDrawerChoiceCount() {
+    var lines = drwChoiceBox.value.split("\n").filter(function (l) {
+      return l.trim() !== "";
+    });
+    drwChoiceCount.textContent = "lines: " + lines.length;
+  }
+
+  /**
+   * Saves the choice list where Hex 2^'s lockout reads it.
+   */
+  function saveChoices() {
+    try {
+      localStorage.setItem(CHOICES_KEY, drwChoiceBox.value);
+    } catch (e) {
+      // storage blocked; the list just won't outlive the page
+    }
+  }
+
+  /**
+   * Copies the list to the clipboard and empties it, but only once the copy has
+   * worked, so a blocked clipboard can't eat the list. Same as Hex 2^'s.
+   */
+  function cutDrawerChoices() {
+    var text = drwChoiceBox.value;
+    if (text.trim() === "") {
+      toast("nothing to cut");
+      return;
+    }
+    if (!navigator.clipboard) {
+      toast("couldn't copy - text kept");
+      return;
+    }
+    navigator.clipboard.writeText(text).then(function () {
+      drwChoiceBox.value = "";
+      saveChoices();
+      updateDrawerChoiceCount();
+      toast("cut");
+    }, function () {
+      toast("couldn't copy - text kept");
+    });
+  }
+
+  /**
+   * Loads the shared choice list and wires the tab and the box.
+   */
+  function initDrawer() {
+    if (!drwEl) {
+      return;
+    }
+    try {
+      drwChoiceBox.value = localStorage.getItem(CHOICES_KEY) || "";
+    } catch (e) {
+      // storage blocked; the box starts empty
+    }
+    updateDrawerChoiceCount();
+    drwChoiceBox.addEventListener("input", function () {
+      saveChoices();
+      updateDrawerChoiceCount();
+    });
+    document.getElementById("drwCut").addEventListener("click",
+      cutDrawerChoices);
+    drwTab.addEventListener("pointerdown", startDrawerDrag);
+    drwTab.addEventListener("pointermove", moveDrawerDrag);
+    drwTab.addEventListener("pointerup", endDrawerDrag);
+    drwTab.addEventListener("pointercancel", function () {
+      drwDrag = null;
+      setDrawerOpen(drwOpen);
+    });
   }
 
   // -------------------------------- idle grass -------------------------------
@@ -4190,4 +4463,5 @@
   render();
   refreshUndoRedoButtons();
   initIdleGrass();
+  initDrawer();
 })();

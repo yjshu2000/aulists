@@ -63,6 +63,21 @@ document.getElementById("hexLink").addEventListener("click", function () {
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="red-toast" id="redToast" role="alert" aria-live="assertive"></div>
 
+<div class="drw-scrim" id="drwScrim"></div>
+<div class="drw" id="drw">
+  <button class="drw-tab" id="drwTab" aria-label="Deadlines"><span class="drw-grip"></span><span class="drw-x">&#10005;</span></button>
+  <div class="drw-scroll">
+    <div class="drw-list" id="drwList"></div>
+    <div class="drw-choices">
+      <textarea class="drw-choice-box" id="drwChoiceBox" rows="6"></textarea>
+      <div class="drw-choice-bar">
+        <span class="drw-choice-count" id="drwChoiceCount">lines: 0</span>
+        <button class="btn" id="drwCut">cut</button>
+      </div>
+    </div>
+  </div>
+</div>
+
 <script src="falsedge.js"></script>
 <script>
 if ("serviceWorker" in navigator) {

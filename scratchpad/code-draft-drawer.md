@@ -1,12 +1,12 @@
-# Code draft: deadline panel
+# Code draft: drawer
 
-Last updated: 2026-12-15 22:30
+Last updated: 2026-12-17 20:41
 
-A pull tab on the right edge (24px wide, 128px tall, vertically centred; it takes taps 12px past its edges). Drag it left and the panel follows; let go before 40% of the way and it slides back. Tapping it opens it too. Open, the tab widens to 52px with a ✕: tap the ✕ or drag the tab back right to close. The page behind dims.
+A pull tab on the right edge (24px wide, 128px tall, vertically centred; it takes taps 12px past its edges). Drag it left and the drawer follows; let go before 40% of the way and it slides back. Tapping it opens it too. Open, the tab widens to 52px with a ✕: tap the ✕ or drag the tab back right to close. The page behind dims.
 
 Inside: every active deadline by day. Yesterday across the top only when a task is still due there, then today through a week out (the most the date picker allows) in two columns, down the left then down the right. Bold day titles (today's in sky blue), one line per task as `16:00 - text…`, times bright and bold, text dimmed, passed times a little dimmer, `-` for an empty day. 1px lines between days, a brighter 1px middle line. Under that, the choice list: the same `hex2.choices` list Hex 2^'s lockout shows, with `lines: N` and a **cut** that only empties the box once the copy worked.
 
-It's rebuilt on every `render()` and on every open, so it always matches the active tasks. Panel width is the preview's "widest" (`min(420px, 92vw)`), the box is 6 rows. It sits above the undo pill and under the toasts.
+It's rebuilt on every `render()` and on every open, so it always matches the active tasks. Drawer width is the preview's "widest" (`min(420px, 92vw)`), the box is 6 rows. It sits above the undo pill and under the toasts.
 
 ---
 
@@ -23,16 +23,16 @@ With:
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div class="red-toast" id="redToast" role="alert" aria-live="assertive"></div>
 
-<div class="dp-scrim" id="dpScrim"></div>
-<div class="dp" id="dp">
-  <button class="dp-tab" id="dpTab" aria-label="Deadlines"><span class="dp-grip"></span><span class="dp-x">&#10005;</span></button>
-  <div class="dp-scroll">
-    <div class="dp-list" id="dpList"></div>
-    <div class="dp-choices">
-      <textarea class="dp-choice-box" id="dpChoiceBox" rows="6"></textarea>
-      <div class="dp-choice-bar">
-        <span class="dp-choice-count" id="dpChoiceCount">lines: 0</span>
-        <button class="btn" id="dpCut">cut</button>
+<div class="drw-scrim" id="drwScrim"></div>
+<div class="drw" id="drw">
+  <button class="drw-tab" id="drwTab" aria-label="Deadlines"><span class="drw-grip"></span><span class="drw-x">&#10005;</span></button>
+  <div class="drw-scroll">
+    <div class="drw-list" id="drwList"></div>
+    <div class="drw-choices">
+      <textarea class="drw-choice-box" id="drwChoiceBox" rows="6"></textarea>
+      <div class="drw-choice-bar">
+        <span class="drw-choice-count" id="drwChoiceCount">lines: 0</span>
+        <button class="btn" id="drwCut">cut</button>
       </div>
     </div>
   </div>
@@ -58,11 +58,8 @@ With:
     pointer-events: none;
   }
 
-  /* ----------------------------- deadline panel --------------------------- */
-  /* Pulled out from the right edge by its tab. --dp-x is how far right it sits:
-     100% is closed with only the tab showing, 0 is open. Above the undo pill,
-     under the toasts. */
-  .dp-scrim {
+  /* ------------------------------- drawer --------------------------------- */
+  .drw-scrim {
     position: fixed;
     inset: 0;
     z-index: 71;
@@ -71,11 +68,11 @@ With:
     pointer-events: none;
     transition: opacity .2s ease;
   }
-  .dp-scrim.show {
+  .drw-scrim.show {
     opacity: 1;
   }
-  .dp {
-    --dp-x: 100%;
+  .drw {
+    --drw-x: 100%;
     --tab-h: 128px;
     position: fixed;
     top: 50%;
@@ -83,7 +80,7 @@ With:
     z-index: 72;
     width: min(420px, 92vw);
     max-height: 86vh;
-    transform: translate(var(--dp-x), -50%);
+    transform: translate(var(--drw-x), -50%);
     display: flex;
     flex-direction: column;
     background: rgba(26, 29, 39, .97);
@@ -94,16 +91,14 @@ With:
       0 0 22px -6px color-mix(in srgb, var(--c-sky) 50%, transparent),
       0 10px 30px rgba(0, 0, 0, .5);
   }
-  /* on while it slides by itself, off while it follows a finger */
-  .dp.anim {
+  .drw.anim {
     transition: transform .22s ease;
   }
-  .dp-scroll {
+  .drw-scroll {
     overflow-y: auto;
     padding: 14px 14px 12px;
   }
-  /* sticks out of the panel's left edge: a grip while closed, the x once open */
-  .dp-tab {
+  .drw-tab {
     position: absolute;
     top: 50%;
     right: 100%;
@@ -124,8 +119,8 @@ With:
     touch-action: none;
     transition: width .22s ease;
   }
-  /* invisible, but part of the tab, so taps land 12px past what it looks like */
-  .dp-tab::before {
+  /* bigger tap area */
+  .drw-tab::before {
     content: "";
     position: absolute;
     top: -12px;
@@ -133,38 +128,35 @@ With:
     left: -12px;
     right: 0;
   }
-  .dp-grip {
+  .drw-grip {
     width: 3px;
     height: 40%;
     border-radius: 2px;
     background: color-mix(in srgb, var(--c-sky) 70%, transparent);
   }
-  .dp-x {
+  .drw-x {
     display: none;
   }
-  .dp.open .dp-tab {
+  .drw.open .drw-tab {
     width: 52px;
   }
-  .dp.open .dp-grip {
+  .drw.open .drw-grip {
     display: none;
   }
-  .dp.open .dp-x {
+  .drw.open .drw-x {
     display: block;
   }
 
-  /* Yesterday (only when it has a task) across the top, then today through a
-     week out, down the left column and on down the right. The lines between
-     days run up to the middle line, which is brighter. */
-  .dp-list {
+  .drw-list {
     display: grid;
     grid-template-columns: 1fr 1fr;
   }
-  .dp-day {
+  .drw-day {
     position: relative;
     min-width: 0;
     padding: 8px 10px 6px;
   }
-  .dp-day::before {
+  .drw-day::before {
     content: "";
     position: absolute;
     top: 0;
@@ -173,34 +165,33 @@ With:
     height: 1px;
     background: color-mix(in srgb, var(--line) 50%, var(--faint));
   }
-  .dp-day.top {
+  .drw-day.top {
     padding-top: 0;
   }
-  .dp-day.top::before {
+  .drw-day.top::before {
     display: none;
   }
-  .dp-day.left {
+  .drw-day.left {
     padding-left: 0;
   }
-  .dp-day.right {
+  .drw-day.right {
     border-left: 1px solid var(--muted);
     padding-right: 0;
   }
-  .dp-day.full {
+  .drw-day.full {
     grid-column: 1 / -1;
     padding-left: 0;
     padding-right: 0;
   }
-  .dp-day-title {
+  .drw-day-title {
     font-size: 13px;
     font-weight: 700;
     letter-spacing: .04em;
   }
-  .dp-day-title.today {
+  .drw-day-title.today {
     color: var(--c-sky);
   }
-  /* the times are the point, so they're bright and the text is dimmed */
-  .dp-task {
+  .drw-task {
     font-size: 13px;
     line-height: 1.6;
     color: var(--muted);
@@ -208,23 +199,21 @@ With:
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  .dp-time {
+  .drw-time {
     color: var(--text);
     font-weight: 700;
     font-variant-numeric: tabular-nums;
   }
-  /* passed: a little dimmer than the live times, brighter than the text */
-  .dp-task.past .dp-time {
+  .drw-task.past .drw-time {
     color: color-mix(in srgb, var(--text) 60%, var(--muted));
   }
-  .dp-none {
+  .drw-none {
     font-size: 12px;
     color: var(--faint);
     line-height: 1.6;
   }
 
-  /* the choice list, Hex 2^'s box in Falsedge's palette */
-  .dp-choices {
+  .drw-choices {
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -232,23 +221,23 @@ With:
     padding-top: 12px;
     border-top: 1px solid var(--line-soft);
   }
-  .dp-choice-box {
+  .drw-choice-box {
     width: 100%;
     overflow-y: auto;
     border-radius: 12px;
     padding: 10px 12px;
     font-size: 14px;
   }
-  .dp-choice-bar {
+  .drw-choice-bar {
     display: flex;
     align-items: center;
     justify-content: space-between;
   }
-  .dp-choice-count {
+  .drw-choice-count {
     color: var(--muted);
     font-size: 13px;
   }
-  .dp-choice-bar .btn {
+  .drw-choice-bar .btn {
     min-height: 36px;
   }
 ```
@@ -266,10 +255,9 @@ With:
 
 ```js
   var IDLE_TOTAL_MS = IDLE_POP_MS + 1000;
-  // Deadline panel: a released drag opens it once it's out past this share of
-  // its width, and movement under TAP_SLOP px is a tap on the tab, not a drag.
-  var PANEL_SNAP_OPEN = 0.4;
-  var PANEL_TAP_SLOP = 6;
+  // how far out a drag must get to open the drawer
+  var DRAWER_SNAP_OPEN = 0.4;
+  var DRAWER_TAP_SLOP = 6;
   // the choice list, shared with Hex 2^'s lockout
   var CHOICES_KEY = "hex2.choices";
   var TIER_POINTS = [6, 3, 2, 1];
@@ -290,30 +278,26 @@ With:
 
 ```js
     }
-    buildDeadlineList();
+    buildDrawerDeadlines();
   }
 
-  // ------------------------------ deadline panel -----------------------------
-  // Pulled out from the right edge by its tab: every active deadline from
-  // yesterday to a week out, by day, then the choice list Hex 2^'s lockout
-  // shows too.
-  var dpEl = document.getElementById("dp");
-  var dpTab = document.getElementById("dpTab");
-  var dpScrim = document.getElementById("dpScrim");
-  var dpList = document.getElementById("dpList");
-  var dpChoiceBox = document.getElementById("dpChoiceBox");
-  var dpChoiceCount = document.getElementById("dpChoiceCount");
-  var dpOpen = false;
-  // the drag in progress, if any: {x0, w, fromX, moved}
-  var dpDrag = null;
+  // ---------------------------------- drawer ---------------------------------
+  var drwEl = document.getElementById("drw");
+  var drwTab = document.getElementById("drwTab");
+  var drwScrim = document.getElementById("drwScrim");
+  var drwList = document.getElementById("drwList");
+  var drwChoiceBox = document.getElementById("drwChoiceBox");
+  var drwChoiceCount = document.getElementById("drwChoiceCount");
+  var drwOpen = false;
+  var drwDrag = null;
 
   /**
-   * A panel day's title.
+   * A drawer day's title.
    * @param {number} offset - days from today, -1 to 7.
    * @param {Date} d - the day.
    * @returns {string} "Yesterday (Mon)", "Today (Tue)" or "Dec 16 (Wed)".
    */
-  function panelDayTitle(offset, d) {
+  function drawerDayTitle(offset, d) {
     var tail = " (" + DAY_ABBR[d.getDay()] + ")";
     if (offset === -1) {
       return "Yesterday" + tail;
@@ -325,25 +309,25 @@ With:
   }
 
   /**
-   * Builds one panel day: its title, then a line per task, or "-" if none.
+   * Builds one drawer day: its title, then a line per task, or "-" if none.
    * @param {string} title - the day's title.
    * @param {Array} tasks - the day's tasks, sorted by deadline.
    * @param {Date} now - the reference moment.
    * @returns {Element} the day.
    */
-  function buildPanelDay(title, tasks, now) {
-    var day = el("div", "dp-day");
-    day.appendChild(el("div", "dp-day-title", title));
+  function buildDrawerDay(title, tasks, now) {
+    var day = el("div", "drw-day");
+    day.appendChild(el("div", "drw-day-title", title));
     if (!tasks.length) {
-      day.appendChild(el("div", "dp-none", "-"));
+      day.appendChild(el("div", "drw-none", "-"));
     }
     tasks.forEach(function (t) {
       var at = new Date(t.deadline);
-      var row = el("div", "dp-task");
+      var row = el("div", "drw-task");
       if (at < now) {
         row.classList.add("past");
       }
-      row.appendChild(el("span", "dp-time", hhmm(at)));
+      row.appendChild(el("span", "drw-time", hhmm(at)));
       row.appendChild(document.createTextNode(" - " + t.text));
       day.appendChild(row);
     });
@@ -351,11 +335,11 @@ With:
   }
 
   /**
-   * Rebuilds the panel's days: yesterday across the top if it has a task, then
+   * Rebuilds the drawer's days: yesterday across the top if it has a task, then
    * today through a week out, down the left column and on down the right.
    */
-  function buildDeadlineList() {
-    if (!dpList) {
+  function buildDrawerDeadlines() {
+    if (!drwList) {
       return;
     }
     var now = getNow();
@@ -370,7 +354,7 @@ With:
       var mine = sorted.filter(function (t) {
         return dayKey(new Date(t.deadline)) === key;
       });
-      var day = buildPanelDay(panelDayTitle(off, d), mine, now);
+      var day = buildDrawerDay(drawerDayTitle(off, d), mine, now);
       if (off === -1) {
         if (mine.length) {
           yesterday = day;
@@ -379,12 +363,12 @@ With:
         week.push(day);
       }
     }
-    dpList.innerHTML = "";
+    drwList.innerHTML = "";
     var first = 0;
     if (yesterday) {
       yesterday.classList.add("full", "top");
       yesterday.style.gridRow = "1";
-      dpList.appendChild(yesterday);
+      drwList.appendChild(yesterday);
       first = 1;
     }
     var rows = Math.ceil(week.length / 2);
@@ -401,34 +385,34 @@ With:
       } else {
         day.classList.add("right");
       }
-      dpList.appendChild(day);
+      drwList.appendChild(day);
     });
   }
 
   /**
-   * Slides the panel open or shut, refreshing its days on the way open.
+   * Slides the drawer open or shut, refreshing its days on the way open.
    * @param {boolean} open - true to open.
    */
-  function setPanelOpen(open) {
-    dpOpen = open;
-    dpEl.classList.add("anim");
-    dpEl.classList.toggle("open", open);
-    dpScrim.classList.toggle("show", open);
+  function setDrawerOpen(open) {
+    drwOpen = open;
+    drwEl.classList.add("anim");
+    drwEl.classList.toggle("open", open);
+    drwScrim.classList.toggle("show", open);
     if (open) {
-      buildDeadlineList();
-      dpEl.style.setProperty("--dp-x", "0px");
+      buildDrawerDeadlines();
+      drwEl.style.setProperty("--drw-x", "0px");
       return;
     }
-    dpEl.style.setProperty("--dp-x", "100%");
+    drwEl.style.setProperty("--drw-x", "100%");
   }
 
   /**
-   * Where a drag would leave the panel, clamped to fully open or fully shut.
+   * Where a drag would leave the drawer, clamped to fully open or fully shut.
    * @param {Object} drag - the drag in progress.
    * @param {number} x - the pointer's current clientX.
-   * @returns {number} px pushed right, 0 to the panel's width.
+   * @returns {number} px pushed right, 0 to the drawer's width.
    */
-  function panelDragX(drag, x) {
+  function drawerDragX(drag, x) {
     return Math.min(drag.w, Math.max(0, drag.fromX + x - drag.x0));
   }
 
@@ -436,69 +420,69 @@ With:
    * Starts a drag on the tab.
    * @param {PointerEvent} e - the pointerdown.
    */
-  function startPanelDrag(e) {
-    dpTab.setPointerCapture(e.pointerId);
-    dpEl.classList.remove("anim");
-    if (!dpOpen) {
-      buildDeadlineList();
+  function startDrawerDrag(e) {
+    drwTab.setPointerCapture(e.pointerId);
+    drwEl.classList.remove("anim");
+    if (!drwOpen) {
+      buildDrawerDeadlines();
     }
-    dpDrag = {
+    drwDrag = {
       x0: e.clientX,
-      w: dpEl.offsetWidth,
+      w: drwEl.offsetWidth,
       fromX: 0,
       moved: false
     };
-    if (!dpOpen) {
-      dpDrag.fromX = dpDrag.w;
+    if (!drwOpen) {
+      drwDrag.fromX = drwDrag.w;
     }
   }
 
   /**
-   * Moves the panel with the finger, once it's moved far enough to be a drag.
+   * Moves the drawer with the finger, once it's moved far enough to be a drag.
    * @param {PointerEvent} e - the pointermove.
    */
-  function movePanelDrag(e) {
-    if (!dpDrag) {
+  function moveDrawerDrag(e) {
+    if (!drwDrag) {
       return;
     }
-    if (Math.abs(e.clientX - dpDrag.x0) > PANEL_TAP_SLOP) {
-      dpDrag.moved = true;
+    if (Math.abs(e.clientX - drwDrag.x0) > DRAWER_TAP_SLOP) {
+      drwDrag.moved = true;
     }
-    if (!dpDrag.moved) {
+    if (!drwDrag.moved) {
       return;
     }
-    var x = panelDragX(dpDrag, e.clientX);
-    dpEl.style.setProperty("--dp-x", x + "px");
-    dpScrim.classList.toggle("show", x < dpDrag.w);
+    var x = drawerDragX(drwDrag, e.clientX);
+    drwEl.style.setProperty("--drw-x", x + "px");
+    drwScrim.classList.toggle("show", x < drwDrag.w);
   }
 
   /**
-   * Ends a drag: a tap toggles the panel, a drag snaps open past
-   * PANEL_SNAP_OPEN and shut otherwise.
+   * Ends a drag: a tap toggles the drawer, a drag snaps open past
+   * DRAWER_SNAP_OPEN and shut otherwise.
    * @param {PointerEvent} e - the pointerup.
    */
-  function endPanelDrag(e) {
-    if (!dpDrag) {
+  function endDrawerDrag(e) {
+    if (!drwDrag) {
       return;
     }
-    var drag = dpDrag;
-    dpDrag = null;
+    var drag = drwDrag;
+    drwDrag = null;
     if (!drag.moved) {
-      setPanelOpen(!dpOpen);
+      setDrawerOpen(!drwOpen);
       return;
     }
-    var x = panelDragX(drag, e.clientX);
-    setPanelOpen(x < drag.w * (1 - PANEL_SNAP_OPEN));
+    var x = drawerDragX(drag, e.clientX);
+    setDrawerOpen(x < drag.w * (1 - DRAWER_SNAP_OPEN));
   }
 
   /**
    * Shows how many non-blank lines the choice list has.
    */
-  function updatePanelChoiceCount() {
-    var lines = dpChoiceBox.value.split("\n").filter(function (l) {
+  function updateDrawerChoiceCount() {
+    var lines = drwChoiceBox.value.split("\n").filter(function (l) {
       return l.trim() !== "";
     });
-    dpChoiceCount.textContent = "lines: " + lines.length;
+    drwChoiceCount.textContent = "lines: " + lines.length;
   }
 
   /**
@@ -506,7 +490,7 @@ With:
    */
   function saveChoices() {
     try {
-      localStorage.setItem(CHOICES_KEY, dpChoiceBox.value);
+      localStorage.setItem(CHOICES_KEY, drwChoiceBox.value);
     } catch (e) {
       // storage blocked; the list just won't outlive the page
     }
@@ -516,8 +500,8 @@ With:
    * Copies the list to the clipboard and empties it, but only once the copy has
    * worked, so a blocked clipboard can't eat the list. Same as Hex 2^'s.
    */
-  function cutPanelChoices() {
-    var text = dpChoiceBox.value;
+  function cutDrawerChoices() {
+    var text = drwChoiceBox.value;
     if (text.trim() === "") {
       toast("nothing to cut");
       return;
@@ -527,9 +511,9 @@ With:
       return;
     }
     navigator.clipboard.writeText(text).then(function () {
-      dpChoiceBox.value = "";
+      drwChoiceBox.value = "";
       saveChoices();
-      updatePanelChoiceCount();
+      updateDrawerChoiceCount();
       toast("cut");
     }, function () {
       toast("couldn't copy - text kept");
@@ -539,27 +523,28 @@ With:
   /**
    * Loads the shared choice list and wires the tab and the box.
    */
-  function initDeadlinePanel() {
-    if (!dpEl) {
+  function initDrawer() {
+    if (!drwEl) {
       return;
     }
     try {
-      dpChoiceBox.value = localStorage.getItem(CHOICES_KEY) || "";
+      drwChoiceBox.value = localStorage.getItem(CHOICES_KEY) || "";
     } catch (e) {
       // storage blocked; the box starts empty
     }
-    updatePanelChoiceCount();
-    dpChoiceBox.addEventListener("input", function () {
+    updateDrawerChoiceCount();
+    drwChoiceBox.addEventListener("input", function () {
       saveChoices();
-      updatePanelChoiceCount();
+      updateDrawerChoiceCount();
     });
-    document.getElementById("dpCut").addEventListener("click", cutPanelChoices);
-    dpTab.addEventListener("pointerdown", startPanelDrag);
-    dpTab.addEventListener("pointermove", movePanelDrag);
-    dpTab.addEventListener("pointerup", endPanelDrag);
-    dpTab.addEventListener("pointercancel", function () {
-      dpDrag = null;
-      setPanelOpen(dpOpen);
+    document.getElementById("drwCut").addEventListener("click",
+      cutDrawerChoices);
+    drwTab.addEventListener("pointerdown", startDrawerDrag);
+    drwTab.addEventListener("pointermove", moveDrawerDrag);
+    drwTab.addEventListener("pointerup", endDrawerDrag);
+    drwTab.addEventListener("pointercancel", function () {
+      drwDrag = null;
+      setDrawerOpen(drwOpen);
     });
   }
 
@@ -581,7 +566,7 @@ With:
 ```js
   refreshUndoRedoButtons();
   initIdleGrass();
-  initDeadlinePanel();
+  initDrawer();
 })();
 ```
 
@@ -591,7 +576,7 @@ With:
 
 increment: +0.1 (v2.34 → v2.35)
 
-- New **deadlines panel**: pull the little tab on the right edge (or tap it) to see every active deadline from today to a week out, laid out by day, with times up front so it's easy to see what's taken. Close it with the ✕ or drag it back.
-- Hex 2^'s choice list is in the panel too. It's the same list in both places.
+- New **drawer** UI feature: pull the little tab on the right edge (or tap it) to see every active deadline from today to a week out, laid out by day, with times up front so it's easy to see what's taken. Close it with the ✕ or drag it back.
+- Hex 2^'s choice list is in the drawer too. It's the same list in both places.
 
 ---
