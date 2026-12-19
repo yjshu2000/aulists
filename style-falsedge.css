@@ -25,6 +25,31 @@
   .btn:disabled, .btn.off {
     opacity: .38;
   }
+  /* scoped to the element, not the wrapper, so a link styled as a button
+     behaves the same wherever it sits */
+  a.btn {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    text-decoration: none;
+  }
+  input, select, textarea {
+    background: var(--panel-2);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    min-height: 44px;
+    padding: 0 12px;
+  }
+  /* a textarea won't centre its own text, so this pads to match 44px */
+  textarea {
+    padding: 11px 12px;
+    line-height: 1.4;
+    resize: none;
+    overflow: hidden;
+  }
+  input::placeholder, textarea::placeholder {
+    color: var(--faint);
+  }
 
   /* --------------------------- hex link cooldown ------------------------- */
   /* The link is dead for the first 10s of every visit. A 2px border draws
@@ -78,22 +103,14 @@
     from { opacity: .38; }
     to   { opacity: 1; }
   }
-  input, select, textarea {
-    background: var(--panel-2);
-    border: 1px solid var(--line);
-    border-radius: 10px;
-    min-height: 44px;
-    padding: 0 12px;
-  }
-  /* a textarea won't centre its own text, so this pads to match 44px */
-  textarea {
-    padding: 11px 12px;
-    line-height: 1.4;
-    resize: none;
-    overflow: hidden;
-  }
-  input::placeholder, textarea::placeholder {
-    color: var(--faint);
+
+  /* --------------------------- grass shop link ---------------------------- */
+  /* Its own row under the header, held to the left, arrows pointing the
+     opposite way to the Hex 2^ link above it. */
+  .page-nav-grass {
+    display: flex;
+    justify-content: flex-start;
+    margin-top: 14px;
   }
 
   /* ----------------------------------- glow ------------------------------ */
@@ -854,17 +871,6 @@
     color: var(--c-red);
   }
 
-  /* ---------------------------------- footer ------------------------------ */
-  /* Its own row under the header: the shop link held left, arrows pointing the
-     opposite way to the Hex 2^ link above it, and idle grass held right, just
-     under that link. */
-  .page-nav-grass {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    margin-top: 14px;
-  }
-
   /* ------------------------------- idle grass ----------------------------- */
   /* Fixed width, sized to the widest label, "+1 [icon] in 999s": 9 monospace
      characters, the 16px icon, two 4px gaps, 14px padding and 1px border on
@@ -968,18 +974,12 @@
   .shop-item.armed {
     border-color: var(--c-green);
   }
+
+  /* ---------------------------------- footer ------------------------------ */
   .page-nav-bottom {
     display: flex;
     justify-content: center;
     margin-top: 28px;
-  }
-  /* scoped to the element, not the wrapper, so a link styled as a button
-     behaves the same wherever it sits */
-  a.btn {
-    display: inline-flex;
-    align-items: center;
-    min-height: 44px;
-    text-decoration: none;
   }
 
   /* ------------------------------ toast / pill ---------------------------- */
@@ -1064,7 +1064,7 @@
     right: 0;
     z-index: 72;
     width: min(420px, calc(100vw - 58px));
-    max-height: 86vh;
+    height: 80vh;
     transform: translate(var(--drw-x), -50%);
     display: flex;
     flex-direction: column;
@@ -1080,9 +1080,15 @@
     transition: transform .22s ease;
   }
   .drw-scroll {
+    flex: 1;
     overflow-y: auto;
     padding: 14px 14px 12px;
     touch-action: pan-y;
+  }
+  .drw-idle {
+    display: flex;
+    justify-content: center;
+    margin-bottom: 12px;
   }
   .drw-tab {
     position: absolute;
@@ -1135,6 +1141,10 @@
 
   .drw-list {
     display: grid;
+    align-content: start;
+    height: 45vh;
+    overflow-y: auto;
+    touch-action: pan-y;
   }
   .drw-day {
     position: relative;

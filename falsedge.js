@@ -3978,15 +3978,19 @@
     return MONTH_ABBR[d.getMonth()] + " " + d.getDate() + tail;
   }
 
-  /**
-   * Builds one drawer day: its title, then a line per task, or "-" if none.
+   * Builds one drawer day: its title, then a line per task, or "- none".
    * @param {string} title - the day's title.
    * @param {Array} tasks - the day's tasks, sorted by deadline.
    * @param {Date} now - the reference moment.
+   * @param {boolean} isToday - true to colour the title as today's.
    * @returns {Element} the day.
    */
-  function buildDrawerDay(title, tasks, now) {
+  function buildDrawerDay(title, tasks, now, isToday) {
     var day = el("div", "drw-day");
+    var head = el("div", "drw-day-title", title);
+    if (isToday) {
+      head.classList.add("today");
+    }
     var head = el("div", "drw-day-title", title);
     if (!tasks.length) {
       head.appendChild(el("span", "drw-none", " - none"));
@@ -4025,7 +4029,7 @@
       var mine = sorted.filter(function (t) {
         return dayKey(new Date(t.deadline)) === key;
       });
-      var day = buildDrawerDay(drawerDayTitle(off, d), mine, now);
+      var day = buildDrawerDay(drawerDayTitle(off, d), mine, now, off === 0);
       if (off === -1) {
         if (mine.length) {
           yesterday = day;
@@ -4231,10 +4235,10 @@
   }
 
   // -------------------------------- idle grass -------------------------------
-  // The button under Go to Hex 2^. It plays by the Hex 2^ fake ad's rules:
-  // hiding the page, losing focus or leaving starts it over, and only a refresh
-  // keeps it going. The grass goes straight into GRASS_KEY, outside `state`, so
-  // undo never takes it back.
+  // The button at the top of the drawer. It plays by the Hex 2^ fake ad's
+  // rules: hiding the page, losing focus or leaving starts it over, and only a
+  // refresh keeps it going. The grass goes straight into GRASS_KEY, outside
+  // `state`, so undo never takes it back.
   var idleBtn = document.getElementById("idleGrass");
   var idleLbl = document.getElementById("idleGrassLbl");
   var idleNum = document.getElementById("idleGrassNum");

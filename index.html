@@ -22,7 +22,6 @@
 
 <div class="page-nav-grass">
   <a class="btn" href="grass.html">&larr; Go to Grass Shop &larr;</a>
-  <button class="btn idle-grass" id="idleGrass"><span class="ig-fill"></span><span class="ig-lbl" id="idleGrassLbl"><span id="idleGrassNum">+1</span> <img src="assets/icon-grass.svg" alt="grass"> <span id="idleGrassIn"></span></span></button>
 </div>
 
 <main id="app"></main>
@@ -67,6 +66,9 @@ document.getElementById("hexLink").addEventListener("click", function () {
 <div class="drw" id="drw">
   <button class="drw-tab" id="drwTab" aria-label="Deadlines"><span class="drw-grip"></span><span class="drw-x">&#10005;</span></button>
   <div class="drw-scroll">
+    <div class="drw-idle">
+      <button class="btn idle-grass" id="idleGrass"><span class="ig-fill"></span><span class="ig-lbl" id="idleGrassLbl"><span id="idleGrassNum">+1</span> <img src="assets/icon-grass.svg" alt="grass"> <span id="idleGrassIn"></span></span></button>
+    </div>
     <div class="drw-list" id="drwList"></div>
     <div class="drw-choices">
       <textarea class="drw-choice-box" id="drwChoiceBox" rows="6"></textarea>
