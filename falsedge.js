@@ -3978,6 +3978,7 @@
     return MONTH_ABBR[d.getMonth()] + " " + d.getDate() + tail;
   }
 
+  /**
    * Builds one drawer day: its title, then a line per task, or "- none".
    * @param {string} title - the day's title.
    * @param {Array} tasks - the day's tasks, sorted by deadline.
@@ -3991,7 +3992,6 @@
     if (isToday) {
       head.classList.add("today");
     }
-    var head = el("div", "drw-day-title", title);
     if (!tasks.length) {
       head.appendChild(el("span", "drw-none", " - none"));
     }
