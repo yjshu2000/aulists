@@ -50,8 +50,8 @@
   // Hex 2^'s pop: the scale-up, then the new total held a second more
   var IDLE_POP_MS = 500;
   var IDLE_TOTAL_MS = IDLE_POP_MS + 1000;
-  // how far out a drag must get to open the drawer
-  var DRAWER_SNAP_OPEN = 0.4;
+  // how far a drag must move the drawer to open or close it
+  var DRAWER_SNAP = 0.2;
   var DRAWER_TAP_SLOP = 6;
   var DRAWER_COLUMNS = 1;
   // the choice list, shared with Hex 2^'s lockout
@@ -4141,8 +4141,8 @@
   }
 
   /**
-   * Ends a drag: a tap on the open tab's x closes the drawer, a drag snaps open
-   * past DRAWER_SNAP_OPEN and shut otherwise.
+   * Ends a drag: a tap on the open tab's x closes the drawer, and a drag that
+   * moved it at least DRAWER_SNAP of its width flips it open or shut.
    * @param {PointerEvent} e - the pointerup.
    */
   function endDrawerDrag(e) {
@@ -4158,7 +4158,11 @@
       return;
     }
     var x = drawerDragX(drag, e.clientX);
-    setDrawerOpen(x < drag.w * (1 - DRAWER_SNAP_OPEN));
+    if (Math.abs(x - drag.fromX) >= drag.w * DRAWER_SNAP) {
+      setDrawerOpen(!drwOpen);
+      return;
+    }
+    setDrawerOpen(drwOpen);
   }
 
   /**
